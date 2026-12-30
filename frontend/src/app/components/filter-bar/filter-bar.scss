@@ -21,7 +21,7 @@
 }
 
 .group-label {
-  font-style: italic;
+  font-weight: 700;
   color: var(--text-faint);
 }
 
@@ -31,7 +31,6 @@
 
 .counts {
   margin: 0;
-  font-style: italic;
   color: var(--text-faint);
 }
 
@@ -39,7 +38,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-style: italic;
   color: var(--text-faint);
 
   input {
