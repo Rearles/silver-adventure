@@ -1,6 +1,6 @@
 {
 const $ = i => document.getElementById(i);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const LIBS = ['lib/pdf-lib.min.js', 'lib/fontkit.umd.min.js'];
 const ALLFACES = Object.values(FACES).flat().map(n => 'bache-' + n);
 const STEPS = [['slots', 'Slots', 17], ['race', 'Race', 18], ['qual', 'Qualities', 21], ['attr', 'Attributes', 22], ['magic', 'Magic', 23], ['skill', 'Skills', 25], ['res', 'Resources', 26], ['done', 'Finishing touches', 27]];
@@ -36,7 +36,20 @@ const houseName = h => h ? (/^house\b/i.test(h.name) ? h.name : 'House ' + h.nam
 const homeText = x => { const h = houseOf(x.house); return h ? [houseName(h), h.king].filter(Boolean).join(', ') : x.house ? houseName({name: x.house}) : x.nation || ''; };
 
 /* ---- the list ---- */
-const fill = x => { const n = {...blank(), ...x}; n.slots = {...blank().slots, ...x.slots}; n.human = {...blank().human, ...x.human}; n.extra = {...blank().extra, ...x.extra}; n.attr = {...blank().attr, ...x.attr}; for (const k of ['assets', 'flaws', 'spells', 'branches', 'know', 'langs', 'gear', 'contacts']) n[k] = arr(n[k]); if (!n.langs.length) n.langs = blank().langs; for (const k of ['mast', 'skills']) n[k] = n[k] || {}; return n; };
+// A saved file can hold anything. Whatever should be a number becomes one, and the rest becomes plain text, so one damaged NPC can't stop the page.
+function tidy(n) {
+  const whole = (v, lo, hi, or) => v !== '' && v != null && +v >= lo && +v <= hi ? Math.round(+v) : or, words = (o, keys) => { for (const k of keys) if (o[k] != null) o[k] = String(o[k]); };
+  words(n, ['name', 'house', 'nation', 'title', 'age', 'height', 'weight', 'gender', 'eyes', 'hair', 'religion', 'notes', 'race', 'life', 'silhouette']);
+  n.bp = whole(n.bp, 5, 25, 15); n.saved = num(n.saved); if (n.race && !RACES[n.race]) n.race = '';
+  for (const k of Object.keys(blank().slots)) n.slots[k] = whole(n.slots[k], 1, 5, 3);
+  for (const k of Object.keys(blank().extra)) n.extra[k] = whole(n.extra[k], 0, 99, 0);
+  for (const a of ATTR) n.attr[a] = whole(n.attr[a], 0, 99, 6);
+  n.mast = Object.fromEntries(SCHOOLS.map(s => [s, LEVELS[n.mast[s]] ? +n.mast[s] : 0])); n.skills = Object.fromEntries(SKILLS.flatMap(s => s[1]).filter(s => num(n.skills[s]) > 0).map(s => [s, whole(n.skills[s], 0, 12, 0)]));
+  for (const [k, nums] of Object.entries({assets: {r: [0, 9, 2]}, flaws: {r: [0, 9, 2]}, know: {r: [0, 12, 2]}, langs: {r: [0, 12, 8]}, contacts: {i: [1, 4, 1], l: [1, 4, 1], a: [1, 4, 1]}, spells: {f: [0, 99, 1]}, gear: {}})) n[k] = n[k].filter(x => x && typeof x === 'object').map(x => { const y = {...x}; words(y, ['n', 'pick', 'note', 's', 'k', 'd', 'p', 'g', 't', 'x', 'e', 'o'].filter(z => !nums[z])); if (k !== 'spells' && k !== 'gear') y.n ??= ''; for (const [z, r] of Object.entries(nums)) y[z] = whole(y[z], ...r); if (k === 'gear') { y.n ??= ''; y.q = num(y.q); y.c = num(y.c); } return y; });
+  n.spells = n.spells.filter(x => SCHOOLS.includes(x.s || CLASS[x.c])); // no school, no price
+  n.branches = n.branches.map(String); return n;
+}
+const fill = x => { const n = {...blank(), ...x}; n.slots = {...blank().slots, ...x.slots}; n.human = {...blank().human, ...x.human}; n.extra = {...blank().extra, ...x.extra}; n.attr = {...blank().attr, ...x.attr}; for (const k of ['assets', 'flaws', 'spells', 'branches', 'know', 'langs', 'gear', 'contacts']) n[k] = arr(n[k]); if (!n.langs.length) n.langs = blank().langs; for (const k of ['mast', 'skills']) n[k] = n[k] || {}; return tidy(n); };
 function paintCast() {
   if (b) return;
   const list = [...cast].map(([i, x]) => [i, fill(x)]).filter(([, x]) => (x.name + ' ' + homeText(x) + ' ' + x.race + ' ' + x.title).toLowerCase().includes(q.toLowerCase())).sort((a, c) => (c[1].saved || 0) - (a[1].saved || 0));
