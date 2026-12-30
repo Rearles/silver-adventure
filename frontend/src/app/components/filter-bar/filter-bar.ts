@@ -36,6 +36,30 @@ export class FilterBar {
   );
   readonly houseLabel = houseLabel;
 
+  /** The two choices as drop-down lists, for small screens. */
+  readonly lists = computed(() => [
+    {
+      label: 'Nation',
+      names: this.nations(),
+      chosen: this.filter().nations,
+      text: (name: string) => name,
+      pick: (name: string | null) =>
+        name !== null && this.combining() ? this.viewMode.toggleNation(name) : this.viewMode.jumpToNation(name),
+    },
+    {
+      label: 'House',
+      names: this.houses(),
+      chosen: this.filter().houses,
+      text: houseLabel,
+      pick: (name: string | null) =>
+        name !== null && this.combining() ? this.viewMode.toggleHouse(name) : this.viewMode.jumpToHouse(name),
+    },
+  ]);
+
+  onPick(pick: (name: string | null) => void, list: HTMLSelectElement): void {
+    if (list.value !== 'several') pick(list.value === '' ? null : list.value.slice(1));
+  }
+
   /**
    * Plain click jumps (replaces the selection with just this nation, or clears
    * everything for the "All" chip); Ctrl/Cmd-click toggles it into/out of the

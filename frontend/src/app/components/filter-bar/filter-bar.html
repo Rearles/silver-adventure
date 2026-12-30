@@ -1,11 +1,12 @@
-<div class="filter-bar">
+<section class="filter-bar" aria-label="Choose nations and houses">
   <div class="group">
-    <div class="group-label">Nation</div>
-    <div class="chips">
+    <div class="group-label" id="fb-nation">Nation</div>
+    <div class="chips" role="group" aria-labelledby="fb-nation">
       <button
         type="button"
         class="chip-btn"
         [class.active]="filter().nations.length === 0"
+        [attr.aria-pressed]="filter().nations.length === 0"
         (click)="onNationClick($event, null)"
       >
         All
@@ -15,6 +16,7 @@
           type="button"
           class="chip-btn"
           [class.active]="filter().nations.includes(nation)"
+          [attr.aria-pressed]="filter().nations.includes(nation)"
           title="Click to jump here; Ctrl/Cmd-click to combine with the current selection"
           (click)="onNationClick($event, nation)"
         >
@@ -25,12 +27,13 @@
   </div>
 
   <div class="group">
-    <div class="group-label">House</div>
-    <div class="chips">
+    <div class="group-label" id="fb-house">House</div>
+    <div class="chips" role="group" aria-labelledby="fb-house">
       <button
         type="button"
         class="chip-btn"
         [class.active]="filter().houses.length === 0"
+        [attr.aria-pressed]="filter().houses.length === 0"
         (click)="onHouseClick($event, null)"
       >
         All
@@ -40,6 +43,7 @@
           type="button"
           class="chip-btn"
           [class.active]="filter().houses.includes(house)"
+          [attr.aria-pressed]="filter().houses.includes(house)"
           title="Click to jump here; Ctrl/Cmd-click to combine with the current selection"
           (click)="onHouseClick($event, house)"
         >
@@ -49,6 +53,24 @@
     </div>
   </div>
 
+  <!-- Small screens show these two lists instead of the rows of names above. -->
+  @for (list of lists(); track list.label) {
+    <label class="pick">
+      <span>{{ list.label }}</span>
+      <select (change)="onPick(list.pick, $any($event.target))">
+        @if (list.chosen.length > 1) {
+          <option value="several" selected>{{ list.chosen.length }} chosen</option>
+        }
+        <option value="" [selected]="list.chosen.length === 0">All</option>
+        @for (name of list.names; track name) {
+          <option [value]="'=' + name" [selected]="list.chosen.length === 1 && list.chosen[0] === name">
+            {{ combining() && list.chosen.includes(name) ? '✓ ' : '' }}{{ list.text(name) }}
+          </option>
+        }
+      </select>
+    </label>
+  }
+
   <!-- Ctrl-click does the same, but a touch screen has no Ctrl key. -->
   @if (nations().length + houses().length > 2) {
     <label class="combine" title="Show several houses or nations together">
@@ -57,10 +79,10 @@
     </label>
   }
 
-  <p class="counts">
+  <p class="counts" role="status">
     <span class="count-core">{{ coreCount() }} {{ coreCount() === 1 ? 'person' : 'people' }}</span>
     @if (adjacentCount() > 0) {
       <span class="count-adjacent">+ {{ adjacentCount() }} related from outside</span>
     }
   </p>
-</div>
+</section>

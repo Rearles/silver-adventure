@@ -1,7 +1,7 @@
-<header>
+<div class="top-line">
   <h2>Player logins</h2>
   <button type="button" class="btn btn-sm" (click)="closed.emit()">Close</button>
-</header>
+</div>
 <div class="body">
   <p>
     Each player signs in with this name and the password you set here. Setting a new password signs
@@ -19,8 +19,8 @@
         </label>
         <input [id]="'pl-password-' + player.id" #password type="text" autocomplete="off" />
       </div>
-      <button type="submit" class="btn">Save</button>
-      <button type="button" class="btn btn-danger" (click)="onRemove(player.id)">
+      <button type="submit" class="btn" [attr.aria-label]="'Save ' + player.name">Save</button>
+      <button type="button" class="btn btn-danger" [attr.aria-label]="(removing() === player.id ? 'Really remove? ' : 'Remove ') + player.name" (click)="onRemove(player.id)">
         {{ removing() === player.id ? 'Really remove?' : 'Remove' }}
       </button>
     </form>
@@ -38,6 +38,8 @@
     <button type="submit" class="btn">Add</button>
   </form>
 </div>
-@if (message(); as text) {
-  <p class="message" role="status">{{ text }}</p>
-}
+<div role="status">
+  @if (message(); as text) {
+    <p class="message">{{ text }}</p>
+  }
+</div>

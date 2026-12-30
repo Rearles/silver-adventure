@@ -1,13 +1,15 @@
 @if (target(); as t) {
   <div
     class="preview-card"
+    popover="manual"
+    #card
     [ngStyle]="style()"
     (mouseenter)="onCardEnter()"
     (mouseleave)="onCardLeave()"
   >
     @if (t.kind === 'person' && person(); as p) {
       <div class="eyebrow">Person</div>
-      <h3>{{ p.name }}</h3>
+      <p class="name">{{ p.name }}</p>
       <p class="meta">
         @if (p.title) {
           {{ p.title }} ·
@@ -19,7 +21,7 @@
       </p>
     } @else if (t.kind === 'lore' && lore(); as doc) {
       <div class="eyebrow">{{ doc.type === 'organization' ? 'Organization' : 'Lore' }}</div>
-      <h3>{{ doc.title }}</h3>
+      <p class="name">{{ doc.title }}</p>
       @if (excerpt()) {
         <app-wiki-text [text]="excerpt()" />
       } @else {
@@ -28,7 +30,7 @@
       <button type="button" class="btn btn-sm" (click)="openLore()">Open full page</button>
     } @else if (t.kind === 'missing') {
       <div class="eyebrow">No page yet</div>
-      <h3>{{ missingTitle() }}</h3>
+      <p class="name">{{ missingTitle() }}</p>
       <p class="meta empty">
         Nothing is linked to “{{ missingTitle() }}” yet — no matching person or lore page.
       </p>

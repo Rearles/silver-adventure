@@ -1,34 +1,35 @@
 <section class="library">
-  <header class="library-header">
+  <div class="library-header">
     <div class="who">
       <h2>Lore</h2>
     </div>
     <button type="button" class="icon-btn" (click)="onClose()" aria-label="Close lore library">
       <lucide-icon [img]="CloseIcon" [size]="18" />
     </button>
-  </header>
+  </div>
 
   @switch (mode()) {
     @case ('list') {
       <div class="toolbar">
         <input
           type="search"
+          aria-label="Search lore"
           placeholder="Search lore…"
           [value]="search()"
           (input)="onSearch($any($event.target).value)"
         />
-        <div class="type-tabs">
-          <button type="button" [class.active]="typeFilter() === 'all'" (click)="onFilterType('all')">
+        <div class="type-tabs" role="group" aria-label="Kind of page">
+          <button type="button" [class.active]="typeFilter() === 'all'" [attr.aria-pressed]="typeFilter() === 'all'" (click)="onFilterType('all')">
             All
           </button>
           <button
             type="button"
-            [class.active]="typeFilter() === 'organization'"
+            [class.active]="typeFilter() === 'organization'" [attr.aria-pressed]="typeFilter() === 'organization'"
             (click)="onFilterType('organization')"
           >
             Organizations
           </button>
-          <button type="button" [class.active]="typeFilter() === 'topic'" (click)="onFilterType('topic')">
+          <button type="button" [class.active]="typeFilter() === 'topic'" [attr.aria-pressed]="typeFilter() === 'topic'" (click)="onFilterType('topic')">
             Topics
           </button>
         </div>
@@ -39,6 +40,8 @@
           </button>
         }
       </div>
+
+      <app-result-count class="sr-only" [search]="search()" [count]="filteredDocs().length" />
 
       <div class="doc-list">
         @for (doc of filteredDocs(); track doc.id) {
@@ -55,7 +58,7 @@
             }
           </button>
         } @empty {
-          <p class="empty">No lore pages yet.</p>
+          <p class="empty" role="status">{{ anyDocs() ? 'No lore pages match that.' : 'No lore pages yet.' }}</p>
         }
       </div>
     }
@@ -87,7 +90,7 @@
           </div>
 
           <div class="eyebrow">{{ doc.type === 'organization' ? 'Organization' : 'Lore' }}</div>
-          <h1>{{ doc.title }}</h1>
+          <h3>{{ doc.title }}</h3>
           @if (doc.subjectName) {
             <p class="subject">Subject: {{ doc.subjectName }}</p>
           }
@@ -122,9 +125,21 @@
 
     @case ('edit') {
       <form class="edit-form" [formGroup]="form" (ngSubmit)="onSubmit()">
+        <p class="hint">Fields with a star (*) must be filled in.</p>
         <div class="field">
-          <label for="ll-title">Title</label>
-          <input id="ll-title" formControlName="title" />
+          <label for="ll-title">Title *</label>
+          <input
+            id="ll-title"
+            formControlName="title"
+            aria-required="true"
+            aria-describedby="ll-title-error"
+            [attr.aria-invalid]="form.controls.title.touched && form.controls.title.invalid"
+          />
+          @if (form.controls.title.touched && form.controls.title.invalid) {
+            <span class="error-text" id="ll-title-error">
+              {{ form.controls.title.hasError('maxlength') ? 'Use 120 characters or fewer.' : 'A title is required.' }}
+            </span>
+          }
         </div>
 
         <div class="field-row">
@@ -174,20 +189,22 @@
         />
 
         <div class="field">
-          <label>Related people</label>
+          <label for="ll-people">Related people</label>
           <div class="chips">
             @for (id of relatedPersonIds(); track id) {
               <span class="chip">
                 {{ nameFor(id) }}
-                <button type="button" (click)="removePerson(id)" aria-label="Remove">×</button>
+                <button type="button" (click)="removePerson(id)" [attr.aria-label]="'Remove ' + nameFor(id)">×</button>
               </span>
             }
           </div>
           <input
+            id="ll-people"
             placeholder="Search people to add…"
             [value]="personSearch()"
             (input)="personSearch.set($any($event.target).value)"
           />
+          <app-result-count [search]="personSearch()" [count]="personResults().length" />
           @if (personSearch() && personResults().length > 0) {
             <div class="results">
               @for (p of personResults(); track p.id) {
@@ -198,20 +215,22 @@
         </div>
 
         <div class="field">
-          <label>Related events</label>
+          <label for="ll-events">Related events</label>
           <div class="chips">
             @for (id of relatedEventIds(); track id) {
               <span class="chip">
                 {{ eventTitleFor(id) }}
-                <button type="button" (click)="removeEvent(id)" aria-label="Remove">×</button>
+                <button type="button" (click)="removeEvent(id)" [attr.aria-label]="'Remove ' + eventTitleFor(id)">×</button>
               </span>
             }
           </div>
           <input
+            id="ll-events"
             placeholder="Search events to add…"
             [value]="eventSearch()"
             (input)="eventSearch.set($any($event.target).value)"
           />
+          <app-result-count [search]="eventSearch()" [count]="eventResults().length" />
           @if (eventSearch() && eventResults().length > 0) {
             <div class="results">
               @for (e of eventResults(); track e.id) {
@@ -222,20 +241,22 @@
         </div>
 
         <div class="field">
-          <label>Related lore</label>
+          <label for="ll-lore">Related lore</label>
           <div class="chips">
             @for (id of relatedLoreIds(); track id) {
               <span class="chip">
                 {{ loreTitleFor(id) }}
-                <button type="button" (click)="removeLore(id)" aria-label="Remove">×</button>
+                <button type="button" (click)="removeLore(id)" [attr.aria-label]="'Remove ' + loreTitleFor(id)">×</button>
               </span>
             }
           </div>
           <input
+            id="ll-lore"
             placeholder="Search lore pages to add…"
             [value]="loreSearch()"
             (input)="loreSearch.set($any($event.target).value)"
           />
+          <app-result-count [search]="loreSearch()" [count]="loreResults().length" />
           @if (loreResults().length > 0) {
             <div class="results">
               @for (d of loreResults(); track d.id) {
@@ -245,11 +266,11 @@
           }
         </div>
 
-        <footer class="edit-footer">
+        <div class="edit-footer">
           <span class="spacer"></span>
           <button type="button" class="btn" (click)="cancelEdit()">Cancel</button>
           <button type="submit" class="btn btn-primary">Save page</button>
-        </footer>
+        </div>
       </form>
     }
   }

@@ -1,25 +1,33 @@
 <button
   type="button"
   class="trigger"
-  [id]="id() || null"
+  #trigger
+  [id]="triggerId() || null"
   [class.is-unset]="year() === null"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="isOpen()"
   [attr.aria-label]="label() + ': ' + summary()"
+  [attr.aria-describedby]="error() ? errorId : null"
+  [attr.data-invalid]="error() ? '' : null"
   (click)="toggle()"
 >
   {{ summary() }}
 </button>
+@if (error(); as text) {
+  <span class="error-text" [id]="errorId">{{ text }}</span>
+}
 
 @if (isOpen()) {
-  <div class="popup" role="dialog" [attr.aria-label]="label() + ' calendar'">
+  <div #popup class="popup" role="dialog" tabindex="-1" [attr.aria-label]="label() + ' calendar'">
     <div class="nav">
-      <button type="button" class="nav-btn" title="Previous year" [disabled]="draftYear() === null" (click)="stepYear(-1)">
+      <button type="button" class="nav-btn" title="Previous year" aria-label="Previous year" [disabled]="draftYear() === null" (click)="stepYear(-1)">
         <lucide-icon [img]="ChevronsLeftIcon" [size]="14" />
       </button>
-      <button type="button" class="nav-btn" title="Previous month" [disabled]="draftYear() === null" (click)="stepMonth(-1)">
+      <button type="button" class="nav-btn" title="Previous month" aria-label="Previous month" [disabled]="draftYear() === null" (click)="stepMonth(-1)">
         <lucide-icon [img]="ChevronLeftIcon" [size]="14" />
       </button>
 
-      <select class="month-select" [disabled]="draftYear() === null" [value]="draftMonth() ?? ''" (change)="onMonthSelect($any($event.target).value)">
+      <select class="month-select" aria-label="Month" [disabled]="draftYear() === null" [value]="draftMonth() ?? ''" (change)="onMonthSelect($any($event.target).value)">
         <option value="">—</option>
         @for (name of monthNames; track name; let i = $index) {
           <option [value]="i + 1">{{ name }}</option>
@@ -28,15 +36,16 @@
       <input
         class="year-input"
         type="number"
+        aria-label="Year"
         placeholder="Year"
         [value]="yearText()"
         (input)="onYearInput($any($event.target).value)"
       />
 
-      <button type="button" class="nav-btn" title="Next month" [disabled]="draftYear() === null" (click)="stepMonth(1)">
+      <button type="button" class="nav-btn" title="Next month" aria-label="Next month" [disabled]="draftYear() === null" (click)="stepMonth(1)">
         <lucide-icon [img]="ChevronRightIcon" [size]="14" />
       </button>
-      <button type="button" class="nav-btn" title="Next year" [disabled]="draftYear() === null" (click)="stepYear(1)">
+      <button type="button" class="nav-btn" title="Next year" aria-label="Next year" [disabled]="draftYear() === null" (click)="stepYear(1)">
         <lucide-icon [img]="ChevronsRightIcon" [size]="14" />
       </button>
     </div>
@@ -47,13 +56,11 @@
       <table class="grid">
         <thead>
           <tr>
-            <th>Su</th>
-            <th>Mo</th>
-            <th>Tu</th>
-            <th>We</th>
-            <th>Th</th>
-            <th>Fr</th>
-            <th>Sa</th>
+            @for (day of dayNames; track day) {
+              <th scope="col">
+                <span aria-hidden="true">{{ day.slice(0, 2) }}</span><span class="sr-only">{{ day }}</span>
+              </th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -62,7 +69,7 @@
               @for (cell of week; track $index) {
                 <td>
                   @if (cell !== null) {
-                    <button type="button" class="day-btn" [class.is-selected]="isSelectedDay(cell)" (click)="selectDay(cell)">
+                    <button type="button" class="day-btn" [class.is-selected]="isSelectedDay(cell)" [attr.aria-pressed]="isSelectedDay(cell)" (click)="selectDay(cell)">
                       {{ cell }}
                     </button>
                   }
@@ -74,9 +81,9 @@
       </table>
     }
 
-    <footer class="popup-footer">
-      <span class="draft-summary">{{ draftSummary() }}</span>
+    <div class="popup-footer">
+      <span class="draft-summary" role="status">{{ draftSummary() }}</span>
       <button type="button" class="btn btn-sm" (click)="clear()">Clear</button>
-    </footer>
+    </div>
   </div>
 }

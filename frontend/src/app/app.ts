@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Eye, EyeOff, LucideAngularModule } from 'lucide-angular';
 import { FilterBar } from './components/filter-bar/filter-bar';
 import { GmDossier } from './components/gm-dossier/gm-dossier';
@@ -11,6 +11,7 @@ import { TimelineView } from './components/timeline-view/timeline-view';
 import { TreeView } from './components/tree-view/tree-view';
 import type { WorldNationsFile } from './models/nations';
 import type { WorldEventsFile, WorldLoreFile, WorldPeopleFile } from './models/world';
+import { Modal } from './components/modal/modal';
 import { NationsEditor } from './components/nations-editor/nations-editor';
 import { NationsService } from './services/nations.service';
 import { NewsList } from './components/news-list/news-list';
@@ -65,6 +66,7 @@ function postWorld(path: string, body: string, token: string): Promise<Response>
     LinkPreviewCard,
     LoreLibrary,
     LucideAngularModule,
+    Modal,
     NationsEditor,
     NewsList,
     PersonForm,
@@ -125,6 +127,9 @@ export class App {
   readonly isPlayerPreview = this.viewMode.isPlayerPreview;
   /** Which half a small screen shows. Larger screens show both. */
   readonly pane = signal<'tree' | 'timeline'>('tree');
+  /** The header's buttons, folded away on small screens. */
+  readonly menuOpen = signal<boolean>(false);
+  private readonly menuButton = viewChild<ElementRef<HTMLElement>>('menuButton');
   readonly personSelected = computed(() => this.viewMode.selectedPersonId() !== null);
   readonly world = this.treeData.world;
 
@@ -216,7 +221,20 @@ export class App {
     }
   }
 
+  /** Leaves the keyboard on the menu's button, unless something opened over the page. */
+  closeMenu(): void {
+    if (!this.menuOpen()) return;
+    this.menuButton()?.nativeElement.focus();
+    this.menuOpen.set(false);
+  }
+
+  /** Choosing something closes the menu. Opening the list of players does not. */
+  onMenuPress(event: Event): void {
+    if ((event.target as HTMLElement).closest('button') !== null) this.closeMenu();
+  }
+
   private closePanels(): void {
+    this.menuOpen.set(false);
     this.pane.set('tree');
     this.formTarget.set(null);
     this.dossierPersonId.set(null);

@@ -1,7 +1,7 @@
-<header>
+<div class="top-line">
   <h2>New to you</h2>
   <button type="button" class="btn btn-sm" (click)="closed.emit()">Close</button>
-</header>
+</div>
 <ul>
   @for (row of rows(); track row.item.kind + row.item.id) {
     <li>
@@ -14,6 +14,6 @@
     <li>You have seen everything.</li>
   }
 </ul>
-<footer>
+<div class="bottom-line">
   <button type="button" class="btn" (click)="onAllSeen()">Mark all as seen</button>
-</footer>
+</div>

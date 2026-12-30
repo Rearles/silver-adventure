@@ -138,6 +138,7 @@
 
 .article-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 12px 0;
@@ -159,7 +160,7 @@
   margin-bottom: 4px;
 }
 
-.article h1 {
+.article h3 {
   margin: 0 0 6px;
   font-size: 34px;
   font-family: inherit;
@@ -281,4 +282,8 @@
   .spacer {
     flex: 1;
   }
+}
+
+.hint {
+  margin: 0;
 }

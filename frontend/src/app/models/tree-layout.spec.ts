@@ -26,6 +26,17 @@ function layoutAll(people: Person[]) {
 }
 
 describe('layoutTree', () => {
+  it('makes room below a card that needs more lines', () => {
+    const people = [person({ id: 'a' }), person({ id: 'b', parentIds: ['a'], generation: 1 })];
+    const filtered: FilteredPerson<Person>[] = people.map((p) => ({ person: p, tier: 'core' }));
+    const layout = layoutTree(filtered, new Map([['a', CARD_HEIGHT + 200]]));
+    const [a, b] = ['a', 'b'].map((id) => layout.nodes.find((node) => node.person.id === id)!);
+
+    expect(a.height).toBe(CARD_HEIGHT + 200);
+    expect(b.y).toBeGreaterThan(a.y + a.height);
+    expect(layout.height).toBeGreaterThanOrEqual(b.y + b.height);
+  });
+
   it('returns an empty layout for an empty pool', () => {
     const layout = layoutTree([]);
 

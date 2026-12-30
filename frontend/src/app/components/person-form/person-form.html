@@ -1,26 +1,31 @@
 <form class="person-form" [formGroup]="form" (ngSubmit)="onSubmit()">
-  <header class="form-header">
+  <div class="form-header">
     <h2>{{ heading() }}</h2>
     <button type="button" class="btn btn-sm" (click)="onCancel()" aria-label="Close">✕</button>
-  </header>
+  </div>
 
   <div class="form-body">
+    <p class="hint">Fields with a star (*) must be filled in.</p>
     @if (!isEditing()) {
       <div class="from-pdf">
         <button type="button" class="btn" (click)="pdfFile.click()">Fill in from an NPC creator PDF</button>
         <input #pdfFile type="file" accept=".pdf,application/pdf" hidden (change)="onChoosePdf(pdfFile)" />
-        @if (pdfMessage(); as text) {
-          <p class="hint" role="status">{{ text }}</p>
-        }
+        <div role="status">
+          @if (pdfMessage(); as text) {
+            <p class="hint">{{ text }}</p>
+          }
+        </div>
       </div>
     }
 
     <div class="row">
       <div class="field grow">
         <label for="pf-name">Name *</label>
-        <input id="pf-name" formControlName="name" autocomplete="off" />
+        <input id="pf-name" formControlName="name" autocomplete="off" aria-required="true" aria-describedby="pf-name-error" [attr.aria-invalid]="form.controls.name.touched && form.controls.name.invalid" />
         @if (form.controls.name.touched && form.controls.name.invalid) {
-          <span class="error-text">A name is required.</span>
+          <span class="error-text" id="pf-name-error">
+            {{ form.controls.name.hasError('maxlength') ? 'Use 120 characters or fewer.' : 'A name is required.' }}
+          </span>
         }
       </div>
       <div class="field grow">
@@ -32,26 +37,26 @@
     <div class="row">
       <div class="field grow">
         <label for="pf-nation">Nation *</label>
-        <select id="pf-nation" formControlName="nation" (change)="onNationChange()">
+        <select id="pf-nation" formControlName="nation" (change)="onNationChange()" aria-required="true" aria-describedby="pf-nation-error" [attr.aria-invalid]="form.controls.nation.touched && form.controls.nation.invalid">
           <option value="" disabled>Choose a nation</option>
           @for (nation of nations(); track nation.name) {
             <option [value]="nation.name">{{ nation.name }}</option>
           }
         </select>
         @if (form.controls.nation.touched && form.controls.nation.invalid) {
-          <span class="error-text">A nation is required.</span>
+          <span class="error-text" id="pf-nation-error">A nation is required.</span>
         }
       </div>
       <div class="field grow">
         <label for="pf-house">House *</label>
-        <select id="pf-house" formControlName="house">
+        <select id="pf-house" formControlName="house" aria-required="true" aria-describedby="pf-house-error" [attr.aria-invalid]="form.controls.house.touched && form.controls.house.invalid">
           <option value="" disabled>Choose a house</option>
           @for (house of housesOf(form.controls.nation.value); track house) {
             <option [value]="house">{{ houseLabel(house) }}</option>
           }
         </select>
         @if (form.controls.house.touched && form.controls.house.invalid) {
-          <span class="error-text">A house is required.</span>
+          <span class="error-text" id="pf-house-error">A house is required.</span>
         }
       </div>
     </div>
@@ -62,9 +67,9 @@
 
     <div class="row">
       <div class="field">
-        <label id="pf-birth-label">Birth date</label>
+        <label for="pf-birth-day">Birth date</label>
         <app-date-picker
-          id="pf-birth-day"
+          triggerId="pf-birth-day"
           label="Birth date"
           [day]="form.controls.birthDay.value"
           [month]="form.controls.birthMonth.value"
@@ -73,9 +78,10 @@
         />
       </div>
       <div class="field">
-        <label id="pf-death-label">Death date</label>
+        <label for="pf-death-day">Death date</label>
         <app-date-picker
-          id="pf-death-day"
+          triggerId="pf-death-day"
+          [error]="form.hasError('chronology') ? 'Death date cannot precede birth date.' : ''"
           label="Death date"
           [day]="form.controls.deathDay.value"
           [month]="form.controls.deathMonth.value"
@@ -85,14 +91,13 @@
       </div>
     </div>
 
-    @if (form.errors?.['chronology']) {
-      <p class="error-text">Death date cannot precede birth date.</p>
-    }
-
     <div class="row">
       <div class="field">
         <label for="pf-generation">Generation *</label>
-        <input id="pf-generation" type="number" formControlName="generation" />
+        <input id="pf-generation" type="number" formControlName="generation" aria-required="true" aria-describedby="pf-generation-error" [attr.aria-invalid]="form.controls.generation.touched && form.controls.generation.invalid" />
+        @if (form.controls.generation.touched && form.controls.generation.invalid) {
+          <span class="error-text" id="pf-generation-error">A generation is required.</span>
+        }
       </div>
       <div class="field">
         <label for="pf-succession">Succession</label>
@@ -132,12 +137,12 @@
 
     <!-- ── Parent picker ──────────────────────────────────────────────── -->
     <div class="field">
-      <label for="pf-parent-search">Parents (up to 2)</label>
+      <label [attr.for]="parentsFull() ? null : 'pf-parent-search'">Parents (up to 2)</label>
       <div class="chips">
         @for (id of parentIds(); track id) {
           <span class="chip">
             {{ nameFor(id) }}
-            <button type="button" (click)="removeParent(id)" aria-label="Remove parent">✕</button>
+            <button type="button" (click)="removeParent(id)" [attr.aria-label]="'Remove ' + nameFor(id)">✕</button>
           </span>
         }
         @if (parentIds().length === 0) {
@@ -152,6 +157,7 @@
           placeholder="Search people by name or house…"
           autocomplete="off"
         />
+        <app-result-count [search]="parentSearch()" [count]="parentResults().length" />
         @if (parentSearch() !== '' && parentResults().length > 0) {
           <ul class="results">
             @for (candidate of parentResults(); track candidate.id) {
@@ -174,7 +180,7 @@
         @for (id of spouseIds(); track id) {
           <span class="chip">
             {{ nameFor(id) }}
-            <button type="button" (click)="removeSpouse(id)" aria-label="Remove spouse">✕</button>
+            <button type="button" (click)="removeSpouse(id)" [attr.aria-label]="'Remove ' + nameFor(id)">✕</button>
           </span>
         }
         @if (spouseIds().length === 0) {
@@ -188,6 +194,7 @@
         placeholder="Search people by name or house…"
         autocomplete="off"
       />
+      <app-result-count [search]="spouseSearch()" [count]="spouseResults().length" />
       @if (spouseSearch() !== '' && spouseResults().length > 0) {
         <ul class="results">
           @for (candidate of spouseResults(); track candidate.id) {
@@ -235,7 +242,7 @@
     }
   </div>
 
-  <footer class="form-footer">
+  <div class="form-footer">
     @if (isEditing()) {
       <button type="button" class="btn btn-danger" (click)="onDelete()">Delete</button>
     }
@@ -244,5 +251,5 @@
     <button type="submit" class="btn btn-primary">
       {{ isEditing() ? 'Save changes' : 'Add Person' }}
     </button>
-  </footer>
+  </div>
 </form>

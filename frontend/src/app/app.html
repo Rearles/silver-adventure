@@ -12,7 +12,25 @@
       </div>
     </div>
 
-    <div class="header-actions">
+    <!-- On small screens the buttons fold into this menu. -->
+    <button
+      #menuButton
+      type="button"
+      class="btn menu-button"
+      aria-controls="header-actions"
+      [attr.aria-expanded]="menuOpen()"
+      (click)="menuOpen.set(!menuOpen())"
+      (keydown.escape)="menuOpen.set(false)"
+    >
+      Menu{{ newsCount() > 0 ? ', ' + newsCount() + ' new' : '' }}{{ isGmView() && dirty() ? ' *' : '' }}
+    </button>
+    <div
+      id="header-actions"
+      class="header-actions"
+      [class.is-open]="menuOpen()"
+      (click)="onMenuPress($event)"
+      (keydown.escape)="closeMenu()"
+    >
       @if (isGmView()) {
         @if (hiddenPeopleCount() > 0) {
           <span class="hidden-count" title="People hidden from at least one player">
@@ -49,7 +67,7 @@
         <button type="button" class="btn" (click)="showLogins.set(true)">Player logins</button>
         <label class="view-as">
           View as
-          <select [value]="viewingAs() ?? ''" (change)="onViewAs($any($event.target).value)">
+          <select [value]="viewingAs() ?? ''" (change)="onViewAs($any($event.target).value); closeMenu()">
             <option value="">GM</option>
             @for (player of players(); track player.id) {
               <option [value]="player.id">{{ player.name }}</option>
@@ -61,41 +79,46 @@
     </div>
   </header>
 
-  @if (statusMessage(); as message) {
-    <p class="status-bar">
-      {{ message }}
-      <button type="button" class="btn btn-sm" (click)="onDismissStatus()">Dismiss</button>
-    </p>
-  }
+  <!-- Always there, so that a screen reader reads out what appears inside. -->
+  <div role="status">
+    @if (statusMessage(); as message) {
+      <p class="status-bar">
+        {{ message }}
+        <button type="button" class="btn btn-sm" (click)="onDismissStatus()">Dismiss</button>
+      </p>
+    }
+  </div>
 
-  @if (loadError(); as message) {
-    <p class="status-bar error">
-      Could not load: {{ message }}
-    </p>
-  }
+  <div role="alert">
+    @if (loadError(); as message) {
+      <p class="status-bar error">
+        Could not load: {{ message }}
+      </p>
+    }
+  </div>
 
   <app-filter-bar />
 
   <!-- Shown on small screens only, where there is room for one of the two. -->
-  <div class="pane-tabs">
+  <nav class="pane-tabs" aria-label="Family tree or timeline">
     <button type="button" [attr.aria-pressed]="pane() === 'tree'" (click)="pane.set('tree')">Family tree</button>
     <button type="button" [attr.aria-pressed]="pane() === 'timeline'" (click)="pane.set('timeline')">
       {{ personSelected() ? 'Person and timeline' : 'Timeline' }}
     </button>
-  </div>
+  </nav>
 
-  <main class="workspace">
-    <section class="tree-pane" [class.is-away]="pane() !== 'tree'">
+  <main class="workspace" tabindex="-1">
+    <section class="tree-pane" aria-label="Family tree" [class.is-away]="pane() !== 'tree'">
       @if (loading()) {
-        <p class="empty-state">Loading world…</p>
+        <p class="empty-state" role="status">Loading world…</p>
       } @else {
         <app-tree-view (editPerson)="onEditPerson($event)" (openDossier)="onOpenDossier($event)" />
       }
     </section>
 
-    <aside class="timeline-pane" [class.is-away]="pane() !== 'timeline'">
+    <section class="timeline-pane" aria-label="Person and timeline" [class.is-away]="pane() !== 'timeline'">
       <app-timeline-view />
-    </aside>
+    </section>
   </main>
 
   <footer class="legend">
@@ -105,7 +128,7 @@
         Click a person's eye to choose which players know they exist.
       </div>
       <div>
-        <span class="legend-swatch legend-lock">⚿</span>
+        <span class="legend-swatch legend-lock" aria-hidden="true">⚿</span>
         Click the lock to choose which players know who their parents are.
       </div>
     }
@@ -115,29 +138,25 @@
        neither the dossier component nor any gmNotes value reaches the DOM. -->
   @if (isGmView()) {
     @if (formTarget(); as target) {
-      <div class="overlay" (click)="onCloseForm()"></div>
-      <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Person details">
+      <dialog appModal class="modal-panel" aria-label="Person details" (dismissed)="onCloseForm()">
         <app-person-form [personId]="target.id" [pdf]="target.pdf ?? null" [npc]="target.npc ?? null" (saved)="onPersonSaved($event)" (closed)="onCloseForm()" />
-      </div>
+      </dialog>
     }
 
     @if (showReveal()) {
-      <div class="overlay" (click)="showReveal.set(false)"></div>
-      <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Reveal">
+      <dialog appModal class="modal-panel" aria-label="Reveal" (dismissed)="showReveal.set(false)">
         <app-quick-reveal (closed)="showReveal.set(false)" />
-      </div>
+      </dialog>
     }
 
     @if (showNations()) {
-      <div class="overlay" (click)="showNations.set(false)"></div>
-      <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Nations and Houses">
+      <dialog appModal class="modal-panel" aria-label="Nations and Houses" (dismissed)="showNations.set(false)">
         <app-nations-editor (closed)="showNations.set(false)" />
-      </div>
+      </dialog>
     }
 
     @if (showMentions()) {
-      <div class="overlay" (click)="showMentions.set(false)"></div>
-      <div class="modal-panel mentions" role="dialog" aria-modal="true" aria-label="Spoilers">
+      <dialog appModal class="modal-panel mentions" aria-label="Spoilers" (dismissed)="showMentions.set(false)">
         <h2>Spoilers</h2>
         <p>These texts name someone or something that their reader isn't supposed to know about.</p>
         <ul>
@@ -151,37 +170,33 @@
           }
         </ul>
         <button type="button" class="btn btn-primary" (click)="showMentions.set(false)">Close</button>
-      </div>
+      </dialog>
     }
 
     @if (showLogins()) {
-      <div class="overlay" (click)="showLogins.set(false)"></div>
-      <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Player logins">
+      <dialog appModal class="modal-panel" aria-label="Player logins" (dismissed)="showLogins.set(false)">
         <app-player-logins (closed)="showLogins.set(false)" />
-      </div>
+      </dialog>
     }
 
     @if (dossierPersonId(); as personId) {
-      <div class="overlay" (click)="onCloseDossier()"></div>
-      <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="GM notes">
+      <dialog appModal class="drawer-panel" aria-label="GM notes" (dismissed)="onCloseDossier()">
         <app-gm-dossier [personId]="personId" (closed)="onCloseDossier()" />
-      </aside>
+      </dialog>
     }
   }
 
   @if (showNews()) {
-    <div class="overlay" (click)="showNews.set(false)"></div>
-    <div class="modal-panel" role="dialog" aria-modal="true" aria-label="New to you">
+    <dialog appModal class="modal-panel" aria-label="New to you" (dismissed)="showNews.set(false)">
       <app-news-list (closed)="showNews.set(false)" (eventOpened)="pane.set('timeline')" />
-    </div>
+    </dialog>
   }
 
   <!-- Lore is player-visible (unlike the GM-only panels above), so it mounts outside the `isGmView()` gate. -->
   @if (showLore()) {
-    <div class="overlay" (click)="onCloseLore()"></div>
-    <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="Lore library">
+    <dialog appModal class="drawer-panel" aria-label="Lore library" (dismissed)="onCloseLore()">
       <app-lore-library (closed)="onCloseLore()" />
-    </aside>
+    </dialog>
   }
 
   @if (isGmView()) {

@@ -3,7 +3,7 @@
      nothing rather than leaking prep material. -->
 @if (isGmView()) {
   <section class="dossier" [formGroup]="form">
-    <header class="dossier-header">
+    <div class="dossier-header">
       <div class="who">
         <div class="gm-tag">GM notes</div>
         <h2>{{ person()?.name ?? 'Unknown person' }}</h2>
@@ -17,7 +17,7 @@
       <button type="button" class="icon-btn" (click)="onClose()" aria-label="Close GM notes">
         <lucide-icon [img]="CloseIcon" [size]="18" />
       </button>
-    </header>
+    </div>
 
     @if (person(); as subject) {
       <div class="flags">
@@ -53,28 +53,21 @@
       }
 
       <div class="section">
-        <div class="section-label">
-          Game stats
-        </div>
+        <label class="section-label" for="gd-stats">Game stats</label>
         <textarea
           id="gd-stats"
           formControlName="stats"
-          aria-label="Game stats"
           [rows]="form.controls.stats.value === '' ? 2 : 14"
         ></textarea>
       </div>
 
       <div class="section">
-        <div class="section-label">
-          Your notes
-        </div>
-        <textarea id="gd-notes" formControlName="notes" aria-label="Your notes"></textarea>
+        <label class="section-label" for="gd-notes">Your notes</label>
+        <textarea id="gd-notes" formControlName="notes"></textarea>
       </div>
 
       <div class="section">
-        <div class="section-label">
-          Personality
-        </div>
+        <label class="section-label" for="gd-traits">Personality</label>
         <input
           id="gd-traits"
           formControlName="personalityTraits"
@@ -83,16 +76,12 @@
       </div>
 
       <div class="section">
-        <div class="section-label">
-          Physical description
-        </div>
+        <label class="section-label" for="gd-physical">Physical description</label>
         <textarea id="gd-physical" formControlName="physicalDescription"></textarea>
       </div>
 
       <div class="section">
-        <div class="section-label">
-          Allies
-        </div>
+        <label class="section-label" for="gd-allies">Allies</label>
         <input id="gd-allies" formControlName="allies" placeholder="Names, free text, or person ids" />
         @if (allyLabels().length > 0) {
           <p class="resolved">{{ allyLabels().join(' · ') }}</p>
@@ -100,9 +89,7 @@
       </div>
 
       <div class="section">
-        <div class="section-label">
-          Enemies
-        </div>
+        <label class="section-label" for="gd-enemies">Enemies</label>
         <input id="gd-enemies" formControlName="enemies" placeholder="Names, free text, or person ids" />
         @if (enemyLabels().length > 0) {
           <p class="resolved">{{ enemyLabels().join(' · ') }}</p>
@@ -110,30 +97,22 @@
       </div>
 
       <div class="section">
-        <div class="section-label">
-          Motivations
-        </div>
+        <label class="section-label" for="gd-motivations">Motivations</label>
         <textarea id="gd-motivations" formControlName="motivations"></textarea>
       </div>
 
       <div class="section">
-        <div class="section-label">
-          Goals
-        </div>
+        <label class="section-label" for="gd-goals">Goals</label>
         <textarea id="gd-goals" formControlName="goals"></textarea>
       </div>
 
       <div class="section">
-        <div class="section-label">
-          Ambitions
-        </div>
+        <label class="section-label" for="gd-ambitions">Ambitions</label>
         <textarea id="gd-ambitions" formControlName="ambitions"></textarea>
       </div>
 
       <div class="section section-secret">
-        <div class="section-label">
-          Plot secrets
-        </div>
+        <label class="section-label" for="gd-secrets">Plot secrets</label>
         <textarea id="gd-secrets" formControlName="secrets" rows="5"></textarea>
         <p class="hint">
           Only you can see this.
@@ -141,15 +120,17 @@
       </div>
     </div>
 
-    <footer class="dossier-footer">
-      @if (form.dirty) {
-        <span class="dirty-flag">Unsaved</span>
-      }
+    <div class="dossier-footer">
+      <span role="status">
+        @if (form.dirty) {
+          <span class="dirty-flag">Unsaved</span>
+        }
+      </span>
       <span class="spacer"></span>
       <button type="button" class="btn" (click)="onClose()">Close</button>
       <button type="button" class="btn btn-primary" [disabled]="!form.dirty" (click)="onSave()">
         Save notes
       </button>
-    </footer>
+    </div>
   </section>
 }

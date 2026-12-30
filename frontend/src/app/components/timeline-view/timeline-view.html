@@ -12,7 +12,8 @@
   <header class="timeline-header">
     <div>
       <div class="eyebrow">Timeline</div>
-      <h2>{{ events().length }} event{{ events().length === 1 ? '' : 's' }}</h2>
+      <h2 #heading tabindex="-1">{{ events().length }} event{{ events().length === 1 ? '' : 's' }}</h2>
+      <span class="sr-only" role="status">{{ events().length }} event{{ events().length === 1 ? '' : 's' }} shown</span>
     </div>
     @if (isGmView()) {
       <button type="button" class="btn btn-sm" (click)="onToggleAddForm()">
@@ -57,21 +58,30 @@
   }
 
   @if (error(); as message) {
-    <p class="error-text load-error">{{ message }}</p>
+    <p class="error-text load-error" role="alert">{{ message }}</p>
   }
 
   @if (isGmView() && showAddForm()) {
-    <div class="overlay" (click)="closeAddForm()"></div>
-    <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Event details">
+    <dialog appModal class="modal-panel" aria-label="Event details" (dismissed)="closeAddForm()">
     <form class="event-form" [formGroup]="addForm" (ngSubmit)="onSubmitEvent()">
-      <header class="form-header">
+      <div class="form-header">
         <h2>{{ formHeading() }}</h2>
         <button type="button" class="btn btn-sm" (click)="closeAddForm()" aria-label="Close">✕</button>
-      </header>
+      </div>
       <div class="form-body">
+      <p class="hint">Fields with a star (*) must be filled in.</p>
       <div class="field">
         <label for="tl-title">Title *</label>
-        <input id="tl-title" formControlName="title" />
+        <input
+          id="tl-title"
+          formControlName="title"
+          aria-required="true"
+          aria-describedby="tl-title-error"
+          [attr.aria-invalid]="addForm.controls.title.touched && addForm.controls.title.invalid"
+        />
+        @if (addForm.controls.title.touched && addForm.controls.title.invalid) {
+          <span class="error-text" id="tl-title-error">A title is required.</span>
+        }
       </div>
       <div class="field">
         <label for="tl-type">Type</label>
@@ -83,24 +93,23 @@
       </div>
       <div class="add-row">
         <div class="field">
-          <label id="tl-start-label">Start *</label>
+          <label for="tl-start-day">Start *</label>
           <app-date-picker
-            id="tl-start-day"
+            triggerId="tl-start-day"
             label="Start date"
+            [error]="startError()"
             [day]="addForm.controls.startDay.value"
             [month]="addForm.controls.startMonth.value"
             [year]="addForm.controls.startYear.value"
             (dateChange)="onStartDateChange($event)"
           />
-          @if (addForm.controls.startYear.touched && addForm.controls.startYear.invalid) {
-            <span class="error-text">A start year is required.</span>
-          }
         </div>
         <div class="field">
-          <label id="tl-end-label">End</label>
+          <label for="tl-end-day">End</label>
           <app-date-picker
-            id="tl-end-day"
+            triggerId="tl-end-day"
             label="End date"
+            [error]="endError()"
             [day]="addForm.controls.endDay.value"
             [month]="addForm.controls.endMonth.value"
             [year]="addForm.controls.endYear.value"
@@ -108,9 +117,6 @@
           />
         </div>
       </div>
-      @if (addForm.errors?.['chronology']) {
-        <p class="error-text">End date cannot precede start date.</p>
-      }
       <div class="field">
         <label for="tl-era">Era</label>
         <input id="tl-era" formControlName="era" />
@@ -137,7 +143,7 @@
             @for (nation of eventNations(); track nation) {
               <span class="chip">
                 {{ nation }}
-                <button type="button" (click)="removeNationTag(nation)" aria-label="Remove nation">✕</button>
+                <button type="button" (click)="removeNationTag(nation)" [attr.aria-label]="'Remove ' + nation">✕</button>
               </span>
             }
             @if (eventNations().length === 0) {
@@ -151,6 +157,7 @@
             placeholder="+ add a nation timeline…"
             autocomplete="off"
           />
+          <app-result-count [search]="nationTagSearch()" [count]="nationTagResults().length" />
           @if (nationTagSearch() !== '' && nationTagResults().length > 0) {
             <ul class="results">
               @for (nation of nationTagResults(); track nation) {
@@ -169,7 +176,7 @@
             @for (house of eventHouses(); track house) {
               <span class="chip">
                 {{ houseLabel(house) }}
-                <button type="button" (click)="removeHouseTag(house)" aria-label="Remove house">✕</button>
+                <button type="button" (click)="removeHouseTag(house)" [attr.aria-label]="'Remove ' + houseLabel(house)">✕</button>
               </span>
             }
             @if (eventHouses().length === 0) {
@@ -183,6 +190,7 @@
             placeholder="+ add a house timeline…"
             autocomplete="off"
           />
+          <app-result-count [search]="houseTagSearch()" [count]="houseTagResults().length" />
           @if (houseTagSearch() !== '' && houseTagResults().length > 0) {
             <ul class="results">
               @for (house of houseTagResults(); track house) {
@@ -204,7 +212,7 @@
           @for (id of relatedPersonIds(); track id) {
             <span class="chip">
               {{ nameFor(id) }}
-              <button type="button" (click)="removeRelatedPerson(id)" aria-label="Remove person">✕</button>
+              <button type="button" (click)="removeRelatedPerson(id)" [attr.aria-label]="'Remove ' + nameFor(id)">✕</button>
             </span>
           }
           @if (relatedPersonIds().length === 0) {
@@ -218,6 +226,7 @@
           placeholder="Search people by name or house…"
           autocomplete="off"
         />
+        <app-result-count [search]="personSearch()" [count]="personResults().length" />
         @if (personSearch() !== '' && personResults().length > 0) {
           <ul class="results">
             @for (candidate of personResults(); track candidate.id) {
@@ -238,13 +247,13 @@
         (audienceChange)="audience.set($event)"
       />
       </div>
-      <footer class="form-footer">
+      <div class="form-footer">
         <span class="spacer"></span>
         <button type="button" class="btn" (click)="closeAddForm()">Cancel</button>
         <button type="submit" class="btn btn-primary">{{ submitLabel() }}</button>
-      </footer>
+      </div>
     </form>
-    </div>
+    </dialog>
   }
 
   <div class="spine-scroll">
@@ -272,24 +281,23 @@
               [class.is-selected]="selectedEventId() === event.id"
               [class.is-hidden-record]="hiddenFromAll(event)"
             >
-              <!-- A `<div role="button">`, not a `<button>` — the description below can
-                   contain `[[wiki link]]` buttons, and a `<button>` can't nest one. -->
-              <div
-                class="event-main"
-                role="button"
-                tabindex="0"
-                (click)="onSelectEvent(event)"
-                (keydown.enter)="onSelectEvent(event)"
-              >
+              <!-- The title is the button, stretched over the whole entry. Links in the
+                   description lie on top of it. -->
+              <div class="event-main">
                 <span class="marker" aria-hidden="true"></span>
-                <span class="body">
+                <div class="body">
                   <span class="year">
                     {{ formatEventYears(event) }} · {{ event.type }}
                     @if (isGmView() && event.visibility === 'hidden') {
                       <span class="hidden-flag">· {{ whoSees(event) }}</span>
                     }
                   </span>
-                  <span class="title">{{ event.title }}</span>
+                  <button
+                    type="button"
+                    class="title"
+                    [attr.aria-pressed]="selectedEventId() === event.id"
+                    (click)="onSelectEvent(event)"
+                  >{{ event.title }}</button>
                   @if (news.markFor('event', event.id); as mark) {
                     <span class="mark">{{ mark }}</span>
                   }
@@ -305,7 +313,7 @@
                       }
                     </span>
                   }
-                </span>
+                </div>
               </div>
 
               @if (isGmView()) {
@@ -314,6 +322,7 @@
                     type="button"
                     class="icon-btn"
                     title="Edit event"
+                    [attr.aria-label]="'Edit ' + event.title"
                     (click)="onEditEvent(event)"
                   >
                     <lucide-icon [img]="EditIcon" [size]="13" />
@@ -322,6 +331,7 @@
                     type="button"
                     class="icon-btn"
                     title="Who sees this event"
+                    [attr.aria-label]="'Who sees ' + event.title"
                     (click)="onToggleVisibility(event)"
                   >
                     <lucide-icon
@@ -333,6 +343,7 @@
                     type="button"
                     class="icon-btn icon-btn-danger"
                     title="Delete event"
+                    [attr.aria-label]="'Delete ' + event.title"
                     (click)="onDelete(event)"
                   >
                     <lucide-icon [img]="TrashIcon" [size]="13" />

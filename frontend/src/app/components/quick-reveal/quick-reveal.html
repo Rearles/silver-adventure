@@ -1,7 +1,7 @@
-<header>
+<div class="top-line">
   <h2>Reveal</h2>
   <button type="button" class="btn btn-sm" (click)="closed.emit()">Close</button>
-</header>
+</div>
 <div class="top">
   <p>Tap a player to show or hide something. They see it straight away, without saving.</p>
   <input
@@ -16,7 +16,7 @@
   @for (secret of results(); track secret.key) {
     <li>
       <div>{{ secret.name }} <span>{{ secret.label }}</span></div>
-      <div class="players">
+      <div class="players" role="group" [attr.aria-label]="'Who sees ' + secret.name">
         @for (player of players(); track player.id) {
           <button
             type="button"
@@ -34,7 +34,7 @@
       </div>
     </li>
   } @empty {
-    <li>{{ anySecrets() ? 'Nothing hidden matches that.' : 'Nothing is hidden from anyone.' }}</li>
+    <li role="status">{{ anySecrets() ? 'Nothing hidden matches that.' : 'Nothing is hidden from anyone.' }}</li>
   }
 </ul>
 <p class="message" role="status">{{ message() || 'Filled in means they can see it.' }}</p>

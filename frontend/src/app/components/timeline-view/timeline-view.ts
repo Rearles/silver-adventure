@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, Injector, computed, inject, signal, viewChild } from '@angular/core';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -8,6 +8,9 @@ import {
 } from '@angular/forms';
 import { Eye, EyeOff, LucideAngularModule, Pencil, Trash2 } from 'lucide-angular';
 import { DatePicker, type DatePartsValue } from '../date-picker/date-picker';
+import { focusFirstInvalid } from '../first-invalid';
+import { Modal } from '../modal/modal';
+import { ResultCount } from '../result-count/result-count';
 import { WikiText } from '../wiki-text/wiki-text';
 import {
   DYNASTY_EVENT_TYPES,
@@ -67,7 +70,7 @@ function chronologyValidator(group: AbstractControl): ValidationErrors | null {
  */
 @Component({
   selector: 'app-timeline-view',
-  imports: [PlayerVersions, VisibilityPicker, LucideAngularModule, ReactiveFormsModule, DatePicker, WikiText],
+  imports: [Modal, ResultCount, PlayerVersions, VisibilityPicker, LucideAngularModule, ReactiveFormsModule, DatePicker, WikiText],
   templateUrl: './timeline-view.html',
   styleUrl: './timeline-view.scss',
 })
@@ -76,6 +79,9 @@ export class TimelineView {
   private readonly treeData = inject(TreeDataService);
   private readonly viewMode = inject(ViewModeService);
   private readonly formBuilder = inject(FormBuilder);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
 
   readonly eventTypes = DYNASTY_EVENT_TYPES;
   readonly EyeIcon = Eye;
@@ -156,6 +162,15 @@ export class TimelineView {
   /** Who sees the event in the open form. */
   readonly audience = signal<Audience>(EVERYONE);
   readonly houseLabel = houseLabel;
+
+  startError(): string {
+    const { startYear } = this.addForm.controls;
+    return startYear.touched && startYear.invalid ? 'A start year is required.' : '';
+  }
+
+  endError(): string {
+    return this.addForm.hasError('chronology') ? 'End date cannot precede start date.' : '';
+  }
 
   whoSees(event: DynastyEvent): string {
     return audienceLabel(event, this.players());
@@ -253,6 +268,8 @@ export class TimelineView {
 
   onDelete(event: DynastyEvent): void {
     this.timelineData.deleteEvent(event.id);
+    // The pressed button goes with the event.
+    this.heading()?.nativeElement.focus();
   }
 
   addRelatedPerson(id: string): void {
@@ -343,6 +360,7 @@ export class TimelineView {
   onSubmitEvent(): void {
     if (this.addForm.invalid) {
       this.addForm.markAllAsTouched();
+      focusFirstInvalid(this.host, this.injector);
       return;
     }
     const value = this.addForm.getRawValue();
