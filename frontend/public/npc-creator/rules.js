@@ -162,7 +162,7 @@ function blank() {
    Left out, the book's own numbers count, and two 5s or two 1s are only advice. */
 function work(b, R = {}) {
   const issues = [], bad = (step, text, page) => issues.push({kind: 'rule', step, text, page}), hint = (step, text, page) => issues.push({kind: 'advice', step, text, page});
-  const race = RACES[b.race], S = {...b.slots, race: race ? race.slot : 0};
+  const race = RACES[b.race], S = {...b.slots, race: race ? race.slot : num(b.slots.race)};
   const A = n => b.assets.filter(q => q.n === n), F = n => b.flaws.filter(q => q.n === n), rate = (l, n) => l(n).reduce((m, q) => Math.max(m, num(q.r)), 0);
   const human = b.race === 'Human' ? b.human.pick : '';
 
