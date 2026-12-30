@@ -2,7 +2,7 @@
      The shell gates it with @if; this guard means even a mistaken caller renders
      nothing rather than leaking prep material. -->
 @if (isGmView()) {
-  <section class="dossier" [formGroup]="form" [style.--house]="houseColor()">
+  <section class="dossier" [formGroup]="form">
     <header class="dossier-header">
       <div class="who">
         <div class="gm-tag">GM notes</div>
@@ -10,7 +10,6 @@
         <p class="subtitle">
           {{ person()?.title }}
           @if (person()?.house) {
-            <span class="house-dot"></span>
             House {{ person()?.house }}
           }
         </p>

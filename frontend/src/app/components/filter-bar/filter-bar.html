@@ -38,13 +38,11 @@
       @for (house of houses(); track house) {
         <button
           type="button"
-          class="chip-btn house-chip"
+          class="chip-btn"
           [class.active]="filter().houses.includes(house)"
-          [style.--house]="colorFor(house)"
           title="Click to jump here; Ctrl/Cmd-click to combine with the current selection"
           (click)="onHouseClick($event, house)"
         >
-          <span class="house-dot"></span>
           {{ house }}
         </button>
       }

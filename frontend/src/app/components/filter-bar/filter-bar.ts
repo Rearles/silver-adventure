@@ -1,5 +1,4 @@
 import { Component, computed, inject } from '@angular/core';
-import { houseColor } from '../../models/house-colors';
 import { TreeDataService } from '../../services/tree-data.service';
 import { ViewModeService } from '../../services/view-mode.service';
 
@@ -37,11 +36,6 @@ export class FilterBar {
     const { nations, houses } = this.filter();
     return nations.length > 0 || houses.length > 0;
   });
-
-  /** House swatch on the chips, so the chart's colour coding is legible here too. */
-  colorFor(house: string): string {
-    return houseColor(house);
-  }
 
   /**
    * Plain click jumps (replaces the selection with just this nation, or clears

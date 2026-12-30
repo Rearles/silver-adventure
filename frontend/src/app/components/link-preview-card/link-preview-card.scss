@@ -12,19 +12,19 @@
   padding: 12px 14px;
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
-  font-size: 12px;
+  font-size: 15px;
   color: var(--text);
 }
 
 .eyebrow {
-  font-size: 10px;
+  font-size: 14px;
   color: var(--accent);
   margin-bottom: 2px;
 }
 
 h3 {
   margin: 0 0 6px;
-  font-size: 15px;
+  font-size: 18px;
   font-family: inherit;
 }
 
@@ -44,5 +44,5 @@ app-wiki-text {
 }
 
 .btn-sm {
-  font-size: 11px;
+  font-size: 14px;
 }

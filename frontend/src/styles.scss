@@ -1,38 +1,39 @@
-/* Deliberately plain: browser fonts, black on white, grey borders.
- * This is a placeholder until a visual direction is chosen. Change the values
- * in :root (and add fonts or textures here) and the whole site follows. */
+/* A silhouette album: black cut paper and old book type on cream paper.
+ * Type is IM Fell Double Pica (Igino Marini, SIL Open Font License). It has one
+ * weight, so nothing is bold, and it needs at least 14px to stay readable. */
+@use '@fontsource/im-fell-double-pica/latin-400.css';
+@use '@fontsource/im-fell-double-pica/latin-ext-400.css';
+@use '@fontsource/im-fell-double-pica/latin-400-italic.css';
+@use '@fontsource/im-fell-double-pica/latin-ext-400-italic.css';
 
 :root {
-  --bg: #ffffff;
-  --bg-raised: #ffffff;
-  --panel: #ffffff;
-  --panel-2: #eeeeee;
-  --border: #cccccc;
-  --border-strong: #888888;
+  --bg: #efe3c6;
+  --bg-raised: #f5ecd6;
+  --panel: #f5ecd6;
+  --panel-2: #e3d4b0;
+  --border: #b5a680;
+  --border-strong: #6f6347;
 
-  /* Person cards. */
-  --card: #ffffff;
-  --card-text: #000000;
 
-  --text: #000000;
-  --text-muted: #333333;
-  --text-faint: #595959;
+  --text: #1d1915;
+  --text-muted: #3d362b;
+  --text-faint: #574d3c;
 
-  --accent: #000000;
-  --accent-soft: #eeeeee;
+  --accent: #1d1915;
+  --accent-soft: #e3d4b0;
 
   /* Filled buttons, and the view toggle in each mode. */
-  --primary: #333333;
-  --on-primary: #ffffff;
-  --player: #333333;
-  --player-line: #888888;
+  --primary: #1d1915;
+  --on-primary: #f5ecd6;
+  --player: #1d1915;
+  --player-line: #1d1915;
 
   /* People and events hidden from players (GM view only). */
-  --hidden-border: #888888;
-  --hidden-text: #595959;
+  --hidden-border: #6f6347;
+  --hidden-text: #574d3c;
 
-  --warn: #b00020;
-  --note: #595959;
+  --warn: #8a1c12;
+  --note: #574d3c;
 
   --font-mono: monospace;
 }
@@ -51,8 +52,10 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-size: 14px;
-  line-height: 1.45;
+  font-family: 'IM Fell Double Pica', Georgia, serif;
+  font-size: 17px;
+  line-height: 1.4;
+  font-synthesis-weight: none;
 }
 
 h1,
@@ -60,6 +63,8 @@ h2,
 h3,
 h4 {
   margin: 0;
+  font-weight: 400;
+  line-height: 1.1;
 }
 
 button {
@@ -92,12 +97,11 @@ textarea {
 /* Shared pieces */
 
 .eyebrow {
-  font-size: 12px;
+  font-size: 15px;
   color: var(--text-faint);
 }
 
-.btn,
-.chip-btn {
+.btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -105,7 +109,7 @@ textarea {
   border: 1px solid var(--border-strong);
   color: var(--text);
   padding: 5px 10px;
-  font-size: 13px;
+  font-size: 16px;
   white-space: nowrap;
 
   &:hover:not(:disabled) {
@@ -120,11 +124,10 @@ textarea {
 
 .btn.btn-sm {
   padding: 3px 7px;
-  font-size: 12px;
+  font-size: 15px;
 }
 
-.btn.btn-primary,
-.chip-btn.active {
+.btn.btn-primary {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
@@ -138,6 +141,24 @@ textarea {
   color: var(--warn);
 }
 
+/* A filter choice: set as words in a line, the chosen one underlined. */
+.chip-btn {
+  background: none;
+  border: 0;
+  padding: 4px 2px;
+  font-size: 18px;
+
+  &:hover,
+  &.active {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  &.active {
+    text-decoration-thickness: 2px;
+  }
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -145,14 +166,14 @@ textarea {
   min-width: 0;
 
   > label {
-    font-size: 12px;
+    font-size: 15px;
     color: var(--text-faint);
   }
 }
 
 .error-text {
   color: var(--warn);
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .empty-state {

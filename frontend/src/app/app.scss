@@ -8,29 +8,41 @@
 
 .app-header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 20px 16px;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 20px 8px;
+}
+
+.header-actions {
+  order: -1;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .brand {
-  .eyebrow {
-    margin-bottom: 4px;
-  }
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  text-align: center;
 
   h1 {
-    font-size: 24px;
+    font-size: clamp(34px, 5vw, 50px);
+    line-height: 1;
   }
 }
 
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-wrap: wrap;
+.crest {
+  height: 84px;
+  mix-blend-mode: multiply;
+}
+
+.realm {
+  margin: 6px 0 0;
+  font-size: 19px;
 }
 
 .mode-toggle {
@@ -40,9 +52,8 @@
   background: var(--primary);
   border: none;
   color: var(--on-primary);
-  padding: 10px 16px;
-  font-size: 13px;
-  font-weight: 600;
+  padding: 6px 12px;
+  font-size: 16px;
 
   &:focus-visible {
     outline: 2px solid var(--accent);
@@ -66,7 +77,7 @@
 }
 
 .hidden-count {
-  font-size: 11px;
+  font-size: 14px;
   color: var(--warn);
   border: 1px solid var(--border-strong);
   background: var(--panel-2);
@@ -80,7 +91,7 @@
   gap: 12px;
   margin: 0;
   padding: 8px 20px;
-  font-size: 12px;
+  font-size: 15px;
   background: var(--accent-soft);
   border-top: 1px solid var(--border-strong);
   border-bottom: 1px solid var(--border-strong);
@@ -94,7 +105,7 @@
 
   code {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 14px;
   }
 }
 
@@ -122,7 +133,7 @@
   gap: 3px;
   padding: 12px 20px 14px;
   border-top: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.6;
   color: var(--text-faint);
 

@@ -1,11 +1,11 @@
 import { Component, computed, input, output } from '@angular/core';
 import { Eye, EyeOff, Lock, LockOpen, LucideAngularModule, Pencil, User } from 'lucide-angular';
-import { houseColor } from '../../models/house-colors';
 import type { PersonLike } from '../../models/person';
 import type { FilterTier } from '../../models/projection';
+import { silhouetteUrl } from '../../models/silhouettes';
 
 /**
- * One person's card on the tree, edged in the colour of their house.
+ * One person's card on the tree: their cut-paper portrait with the name below.
  *
  * Purely presentational — it takes a `PersonLike`, which has no `gmNotes` member,
  * so the card cannot render GM prep even if asked to. GM-only affordances
@@ -48,7 +48,7 @@ export class PersonCard {
   readonly toggleVisibility = output<string>();
   readonly toggleHideParentage = output<string>();
 
-  readonly houseColor = computed<string>(() => houseColor(this.person().house));
+  readonly portrait = computed(() => silhouetteUrl(this.person().silhouette));
 
   readonly isHiddenRecord = computed<boolean>(() => this.person().visibility === 'hidden');
 

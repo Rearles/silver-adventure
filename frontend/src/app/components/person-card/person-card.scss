@@ -11,125 +11,108 @@
 }
 
 .card-body {
-  --house: var(--border-strong);
-
   position: relative;
   height: 100%;
-  padding: 10px 12px;
-  background: var(--card);
-  border: 2px solid var(--house);
-  color: var(--card-text);
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  line-height: 1.15;
+  cursor: pointer;
 
   &:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 4px;
   }
 }
 
+.portrait {
+  width: 100%;
+  height: 140px;
+  flex: 0 0 auto;
+  object-fit: contain;
+  margin-bottom: 8px;
+
+  &.flipped {
+    transform: scaleX(-1);
+  }
+}
+
+/* An empty engraved frame, for anyone without a silhouette. */
+.no-portrait {
+  mix-blend-mode: multiply;
+}
+
 .name {
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.15;
-  white-space: nowrap;
+  max-width: 100%;
+  font-size: 20px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .title {
-  font-size: 11px;
-  opacity: 0.75;
-  margin-top: 2px;
+  font-size: 16px;
+  font-style: italic;
+}
+
+.title,
+.meta {
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .meta {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 6px;
-  font-size: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.house-dot {
-  width: 7px;
-  height: 7px;
-  background: var(--house);
-  flex: 0 0 auto;
-}
-
-.house {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 15px;
+  color: var(--text-muted);
 }
 
 .years {
-  margin-left: auto;
-  opacity: 0.6;
-  font-variant-numeric: tabular-nums;
+  margin-left: 6px;
 }
 
 .note {
-  font-size: 9px;
-  margin-top: 5px;
-  line-height: 1.3;
-}
-
-.note-inlaw {
+  font-size: 14px;
+  font-style: italic;
   color: var(--note);
 }
 
-.note-parentage {
-  color: var(--warn);
-}
-
+.note-parentage,
 .note-redacted {
-  color: var(--hidden-text);
+  color: var(--warn);
 }
 
 :host(.is-adjacent) .card-body {
   opacity: 0.55;
 }
 
-:host(.is-hidden-record) .card-body {
-  background-color: var(--panel);
-  border: 1px dashed var(--hidden-border);
-  color: var(--hidden-text);
-    padding: 11px 13px;
-
-  .house-dot {
-    opacity: 0.5;
-  }
+:host(.is-hidden-record) .portrait {
+  opacity: 0.35;
 }
 
-:host(.is-selected) .card-body {
-  border-color: var(--accent);
-  outline: 1px solid var(--accent);
-}
-
-:host(.is-highlighted) .card-body {
-  border-color: var(--accent);
-  outline: 3px solid var(--accent);
+:host(.is-selected) .name,
+:host(.is-highlighted) .name {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 :host(.is-dimmed) .card-body {
-  opacity: 0.4;
+  opacity: 0.3;
 }
 
 .gm-controls {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
-  gap: 3px;
   z-index: 2;
-  padding: 2px;
-  background: color-mix(in srgb, var(--card) 88%, transparent);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
   opacity: 0;
   pointer-events: none;
 }
@@ -140,33 +123,21 @@
   pointer-events: auto;
 }
 
-:host(.is-hidden-record) .gm-controls {
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
+/* Nothing to hover with on a tablet or phone. */
+@media (hover: none) {
+  .gm-controls {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .icon-btn {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.1);
+  background: none;
   border: none;
-  padding: 3px;
-  color: inherit;
+  padding: 7px;
 
   &:hover {
-    background: rgba(0, 0, 0, 0.22);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-}
-
-:host(.is-hidden-record) .icon-btn {
-  background: rgba(255, 255, 255, 0.08);
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.18);
+    background: var(--panel-2);
   }
 }

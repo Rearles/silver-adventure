@@ -28,7 +28,7 @@
   }
 
   h2 {
-    font-size: 18px;
+    font-size: 22px;
     margin: 0;
   }
 }
@@ -63,7 +63,7 @@
   gap: 6px;
 
   button {
-    font-size: 11px;
+    font-size: 14px;
     padding: 4px 10px;
     border: 1px solid var(--border);
     background: none;
@@ -101,7 +101,7 @@
 }
 
 .doc-type {
-  font-size: 10px;
+  font-size: 14px;
   color: var(--text-faint);
   border: 1px solid var(--border);
   padding: 1px 6px;
@@ -152,20 +152,20 @@
 }
 
 .eyebrow {
-  font-size: 10px;
+  font-size: 14px;
   color: var(--accent);
   margin-bottom: 4px;
 }
 
 .article h1 {
   margin: 0 0 6px;
-  font-size: 24px;
+  font-size: 34px;
   font-family: inherit;
 }
 
 .subject {
   margin: 0 0 14px;
-  font-size: 12px;
+  font-size: 15px;
   color: var(--text-muted);
 }
 
@@ -176,7 +176,7 @@
 }
 
 .related-label {
-  font-size: 11px;
+  font-size: 14px;
   color: var(--accent);
   margin-bottom: 8px;
 }
@@ -191,7 +191,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 14px;
   padding: 3px 8px;
   border: 1px solid var(--border);
   background: var(--panel-2);
@@ -235,7 +235,7 @@
   gap: 6px;
 
   label {
-    font-size: 11px;
+    font-size: 14px;
     color: var(--accent);
   }
 }
@@ -260,7 +260,7 @@
     background: none;
     border: none;
     padding: 6px 10px;
-    font-size: 12px;
+    font-size: 15px;
     color: var(--text);
 
     &:hover {

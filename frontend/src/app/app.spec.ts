@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
+import { SILHOUETTES, silhouetteUrl } from './models/silhouettes';
 import { SessionService } from './services/session.service';
 import { ViewModeService } from './services/view-mode.service';
 
@@ -24,6 +25,8 @@ const worldPeople = {
       house: 'HouseC',
       nation: 'NationA',
       title: 'King',
+      silhouette: SILHOUETTES[0].id,
+      silhouetteFlipped: true,
       isAlive: false,
       parentIds: [],
       spouseIds: [],
@@ -256,23 +259,15 @@ describe('App', () => {
     expect(root.textContent).toContain('PersonB HouseA');
   });
 
-  it('colours each card by its house, consistently across cards sharing one', async () => {
+  it('shows the chosen silhouette, and an empty frame for anyone without one', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
+    const portraits = [...root.querySelectorAll('app-person-card .portrait')];
 
-    const cardFor = (name: string) =>
-      [...root.querySelectorAll('app-person-card')]
-        .find((card) => card.textContent?.includes(name))
-        ?.querySelector<HTMLElement>('.card-body');
-
-    const rowanColor = cardFor('PersonA HouseC')?.style.getPropertyValue('--house');
-    const corinColor = cardFor('PersonB HouseA')?.style.getPropertyValue('--house');
-
-    // Both a valid colour, houses differ so the colours must too, and the same
-    // house always resolves to the same colour (deterministic hash, no registry).
-    expect(rowanColor).toMatch(/^#[0-9a-f]{6}$/);
-    expect(corinColor).toMatch(/^#[0-9a-f]{6}$/);
-    expect(rowanColor).not.toBe(corinColor);
+    expect(portraits.filter((img) => img.classList.contains('no-portrait')).length).toBe(2);
+    const chosen = portraits.find((img) => !img.classList.contains('no-portrait'));
+    expect(chosen?.getAttribute('src')).toBe(silhouetteUrl(SILHOUETTES[0].id));
+    expect(chosen?.classList.contains('flipped')).toBe(true);
   });
 
   it('dims people an event does not involve, and clears the dimming again', async () => {

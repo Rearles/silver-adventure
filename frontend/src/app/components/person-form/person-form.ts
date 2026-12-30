@@ -7,6 +7,7 @@ import {
   type ValidationErrors,
 } from '@angular/forms';
 import type { Person, Visibility } from '../../models/person';
+import { SILHOUETTES, silhouetteUrl } from '../../models/silhouettes';
 import { TreeDataService } from '../../services/tree-data.service';
 import { DatePicker, type DatePartsValue } from '../date-picker/date-picker';
 
@@ -70,6 +71,8 @@ export class PersonForm {
       isAlive: [true],
       generation: [0, [Validators.required]],
       successionOrder: this.formBuilder.control<number | null>(null),
+      silhouette: [''],
+      silhouetteFlipped: [false],
       notes: [''],
       tags: [''],
       visibility: ['known' as Visibility],
@@ -77,6 +80,9 @@ export class PersonForm {
     },
     { validators: chronologyValidator },
   );
+
+  readonly silhouettes = SILHOUETTES;
+  readonly silhouetteUrl = silhouetteUrl;
 
   readonly parentIds = signal<string[]>([]);
   readonly spouseIds = signal<string[]>([]);
@@ -134,6 +140,8 @@ export class PersonForm {
         isAlive: person.isAlive,
         generation: person.generation,
         successionOrder: person.successionOrder ?? null,
+        silhouette: person.silhouette ?? '',
+        silhouetteFlipped: person.silhouetteFlipped ?? false,
         notes: person.notes ?? '',
         tags: (person.tags ?? []).join(', '),
         visibility: person.visibility,
@@ -161,6 +169,8 @@ export class PersonForm {
       isAlive: true,
       generation: 0,
       successionOrder: null,
+      silhouette: '',
+      silhouetteFlipped: false,
       notes: '',
       tags: '',
       visibility: 'known',
@@ -239,6 +249,10 @@ export class PersonForm {
     // key would leave the previous value in place instead of blanking it.
     const trimmedNotes = value.notes.trim();
     draft.notes = trimmedNotes !== '' ? trimmedNotes : undefined;
+
+    // Same reason: picking "None" has to clear an earlier choice.
+    draft.silhouette = value.silhouette !== '' ? value.silhouette : undefined;
+    draft.silhouetteFlipped = value.silhouette !== '' && value.silhouetteFlipped ? true : undefined;
 
     const existingId = this.personId();
     if (existingId !== null) {

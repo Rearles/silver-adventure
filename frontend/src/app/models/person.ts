@@ -45,6 +45,10 @@ export interface Person {
   /** Supports multiple marriages. */
   spouseIds: string[];
   successionOrder?: number;
+  /** Id of the cut-paper portrait the GM chose, from `silhouettes.ts`. */
+  silhouette?: string;
+  /** Mirrors the portrait, so a couple can face each other. */
+  silhouetteFlipped?: boolean;
   notes?: string;
   tags?: string[];
   generation: number;
@@ -84,6 +88,8 @@ export interface PersonLike {
   parentIds: string[];
   spouseIds: string[];
   successionOrder?: number;
+  silhouette?: string;
+  silhouetteFlipped?: boolean;
   generation: number;
   visibility: Visibility;
   hideParentage: boolean;

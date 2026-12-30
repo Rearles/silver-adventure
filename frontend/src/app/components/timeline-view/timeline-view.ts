@@ -170,6 +170,13 @@ export class TimelineView {
     return groups;
   });
 
+  /** The person tapped on the tree. Read from the displayed pool, so Player View can't reach a hidden one. */
+  readonly selectedPerson = computed(() => {
+    const id = this.selectedPersonId();
+    const shown = this.treeData.displayPeople().some((person) => person.id === id);
+    return id !== null && shown ? this.treeData.personById(id) : undefined;
+  });
+
   readonly selectedPersonName = computed<string | null>(() => {
     const id = this.selectedPersonId();
     return id === null ? null : this.treeData.nameFor(id);

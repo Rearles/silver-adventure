@@ -1,9 +1,12 @@
 <header class="app-header">
   <div class="brand">
-    @if (eyebrow(); as label) {
-      <div class="eyebrow">{{ label }}</div>
-    }
-    <h1>{{ pageTitle() }}</h1>
+    <img class="crest" src="art/crest-frame.webp" alt="" />
+    <div>
+      <h1>{{ pageTitle() }}</h1>
+      @if (eyebrow(); as label) {
+        <p class="realm">{{ label }}</p>
+      }
+    </div>
   </div>
 
   <div class="header-actions">

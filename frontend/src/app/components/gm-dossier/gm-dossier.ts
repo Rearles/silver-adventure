@@ -1,7 +1,6 @@
 import { Component, computed, effect, inject, input, output } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { LucideAngularModule, X } from 'lucide-angular';
-import { NO_HOUSE_COLOR, houseColor } from '../../models/house-colors';
 import type { GmNotes } from '../../models/person';
 import { TreeDataService } from '../../services/tree-data.service';
 import { ViewModeService } from '../../services/view-mode.service';
@@ -41,11 +40,6 @@ export class GmDossier {
   readonly closed = output<void>();
 
   readonly isGmView = this.viewMode.isGmView;
-
-  readonly houseColor = computed<string>(() => {
-    const subject = this.treeData.personById(this.personId());
-    return subject === undefined ? NO_HOUSE_COLOR : houseColor(subject.house);
-  });
 
   readonly form = this.formBuilder.nonNullable.group({
     personalityTraits: [''],
