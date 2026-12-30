@@ -48,7 +48,7 @@ const ARMORWORDS = {
 };
 // Everything else: category, then group, then name|price|page|what it is.
 const GOODS = Object.entries({
-  'Everyday gear': {
+  'Everyday Gear': {
     'Kits and tools': `Adventurer's Kit|500|142|A pack of basics: blanket, rope, torches, food and so on. When they need something simple, ask the GM if it is in there. Saves a lot of bookkeeping.
 Lockpick|20|146|Needed to pick locks properly. A hairpin is 2 steps worse.
 Crowbar|2|145|+1 step to pry things open.
@@ -164,7 +164,7 @@ Longcoat|50|178|Things under it are half again as easy to hide.
 Oilskins|200|178|+2 steps against rain and spray.
 Arctic Outfit|500|178|+2 steps against great cold.
 Desert Outfit|100|178|+1 step against great heat.`},
-  'Animals and vehicles': {
+  'Animals and Vehicles': {
     'Riding animals': `Racing Horse|1000|185|Sleek and fast: +1 step to Quickness and Dexterity.
 War Horse|1100|185|Large, tough and not afraid of battle.
 Pony|400|185|For gnomes, goblins, sprites and dwarves. A little weaker than a horse.
@@ -196,7 +196,7 @@ Tachanka|3000|188|A war wagon with room for one heavy weapon and a crew of three
 Clockwork Curricle|15000|187|A sporting carriage for two, driven by clockwork and steam. Very fast.
 Iron Horse|12000|188|A steam engine that pulls like four horses.
 Steam Carriage|20000|188|Ten passengers, no horses. Needs a driver, a stoker, coal and water.`},
-  'Magic and inventions': {
+  'Magic and Inventions': {
     Alchemy: `Acid Flask|35|151|Thrown, d2 a round for 4 rounds. It also eats through small things.
 Liquid Fire|150|152|Thrown, d6 a round for 6 rounds. Water doesn’t put it out.
 Liquid Nitrogen|100|152|Thrown, d6 a round for 4 rounds. Poured on a lock, it makes it brittle.

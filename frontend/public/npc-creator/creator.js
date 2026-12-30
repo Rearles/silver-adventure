@@ -447,9 +447,9 @@ function side() {
 function leafs() {
   const el = $('book'); el.hidden = !leaf; document.body.classList.toggle('read', !!leaf); if (!leaf) { el.innerHTML = ''; el.dataset.at = ''; return; }
   if (el.dataset.at === `${leaf}`) return; el.dataset.at = leaf;
-  if (!el.firstChild) el.innerHTML = `<div class="hd2"><h2></h2><button data-leaf="0">Close</button></div><div class="sheet" tabindex="0"><canvas role="img"></canvas><p class="soft" role="status"></p></div><div class="turns"><button data-leaf="-"></button><span><button data-zoom="-" aria-label="Smaller">−</button><button data-zoom="+" aria-label="Larger">+</button></span><button data-leaf="+"></button></div><p class="soft">Kept only in this browser. <button class="link" data-book="pick">Choose a different PDF</button></p>`;
+  if (!el.firstChild) el.innerHTML = `<div class="hd2"><h2></h2><span class="ends"><a class="btn" target="npc-rulebook">Open in a new tab</a><button data-leaf="0">Close</button></span></div><div class="sheet" tabindex="0"><canvas role="img"></canvas><p class="soft" role="status"></p></div><div class="turns"><button data-leaf="-"></button><span><button data-zoom="-" aria-label="Smaller">−</button><button data-zoom="+" aria-label="Larger">+</button></span><button data-leaf="+"></button></div><p class="soft">Kept only in this browser. <button class="link" data-book="pick">Choose a different PDF</button></p>`;
   const [back, on] = el.querySelectorAll('.turns [data-leaf]'), c = el.querySelector('canvas'), say = el.querySelector('.sheet p'), room = el.querySelector('.sheet'), n = leaf;
-  el.querySelector('h2').textContent = `Your rulebook, p. ${n}`; back.textContent = `‹ p. ${n - 1}`; back.disabled = n < 2; on.textContent = `p. ${n + 1} ›`; c.setAttribute('aria-label', `Rulebook page ${n}`);
+  el.querySelector('h2').textContent = `Your rulebook, p. ${n}`; el.querySelector('.btn').href = `book.html#${n}`; back.textContent = `‹ p. ${n - 1}`; back.disabled = n < 2; on.textContent = `p. ${n + 1} ›`; c.setAttribute('aria-label', `Rulebook page ${n}`);
   const [less, more] = el.querySelectorAll('[data-zoom]'); less.disabled = zoom <= 1; more.disabled = zoom >= 3;
   const slow = setTimeout(() => { say.textContent = `Opening page ${n}…`; }, 250);
   book.draw(c, n, Math.floor(room.clientWidth * zoom)).then(() => book.pages()).then(p => { clearTimeout(slow); if (leaf === n) { say.textContent = ''; on.disabled = n >= p; } }, e => { clearTimeout(slow); console.error(e); if (leaf === n) say.textContent = 'This page could not be opened. Choose the PDF again below.'; });
@@ -495,6 +495,7 @@ document.addEventListener('toggle', e => { const d = e.target.dataset?.d; if (!d
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !b) return; if (!$('tip').hidden) return tip(); if (box) { const k = box; box = ''; paint(); return $('ct-' + k)?.focus(); } if (leaf) { leaf = 0; return side(); } if (drawer) { drawer = false; side(); $('sel').focus(); } });
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!b) return;
+  if (e.target.closest('#book .btn')) return setTimeout(() => { leaf = 0; side(); }); // It moves to its own tab, and the room goes back to the step.
   if (t?.dataset.wd) return tip(t); if (!e.target.closest('#tip')) tip();
   if (box && !e.target.closest('.pop') && !t?.dataset.ct) { box = ''; if (!t) return paint(); $('pop')?.remove(); }
   if (!t) return; const d = t.dataset;

@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Rulebook</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="creator.css">
+</head><body class="alone">
+<header id="turn"><button id="less">‹</button><label>Page <input id="at" aria-label="Page" inputmode="numeric" autocomplete="off"></label><button id="more">›</button><span class="gap"></span><button id="out" aria-label="Smaller">−</button><button id="in" aria-label="Larger">+</button></header>
+<p id="say" role="status">Opening your rulebook…</p>
+<main class="sheet" tabindex="0"><canvas role="img"></canvas></main>
+<script src="book.js"></script><script src="reader.js"></script>
+</body></html>
