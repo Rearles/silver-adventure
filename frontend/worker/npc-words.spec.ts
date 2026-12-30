@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 const load = (file: string) => {
   const module = { exports: {} as any };
@@ -37,4 +37,42 @@ it('only suggests things that exist', () => {
     for (const school of suits.school) expect(rules.SCHOOLS).toContain(school);
     expect(rules.SKILLS.map(([group]: [string]) => group)).toContain(suits.group);
   }
+});
+
+describe('the spell and gear lists', () => {
+  const load = (file: string, names: string) => {
+    const box: Record<string, any> = {};
+    runInNewContext(readFileSync(join(import.meta.dirname, '../public/npc-creator', file), 'utf8') + `;out = {${names}}`, box);
+    return box['out'];
+  };
+  const rules: { exports: any } = { exports: {} };
+  runInNewContext(readFileSync(join(import.meta.dirname, '../public/npc-creator/rules.js'), 'utf8'), { module: rules });
+  const R = rules.exports;
+
+  it('puts every spell in a known class, use and reach, and explains it', () => {
+    const { SPELLS, SPELLUSE, REACH, RESIST } = load('spells.js', 'SPELLS, SPELLUSE, REACH, RESIST');
+    const seen = new Set<string>();
+    for (const f of SPELLS) {
+      expect(SPELLUSE[R.CLASS[f.c]]?.[f.u], f.line).toBeTruthy();
+      expect(!f.r || RESIST[f.r], f.line).toBeTruthy();
+      expect(f.does && f.play && f.p >= 103 && f.p <= 132, f.line).toBeTruthy();
+      for (const v of f.v) {
+        expect(REACH[v.a], v.n).toBeTruthy();
+        expect(v.f >= 1 && v.f <= 6, v.n).toBe(true);
+        expect(seen.has(f.c + v.n), v.n).toBe(false);
+        seen.add(f.c + v.n);
+      }
+    }
+    expect(SPELLS.length).toBe(132);
+  });
+
+  it('has a price and an explanation for everything that can be bought', () => {
+    const { ARMS, ARMORWORDS, GOODS, REACT } = load('gear.js', 'ARMS, ARMORWORDS, GOODS, REACT');
+    const listed = ARMS.flatMap((a: any) => Object.keys(a[3]));
+    expect([...listed].sort()).toEqual(R.WEAPONS.map((x: any) => x[0]).sort());
+    for (const a of ARMS) for (const [n, l] of Object.entries<any>(a[3])) expect(REACT[l[0]] && l[2], n).toBeTruthy();
+    expect(Object.keys(ARMORWORDS).sort()).toEqual(R.ARMOR.map((x: any) => x[0]).sort());
+    for (const x of GOODS) expect(x.c > 0 && x.p >= 142 && x.line, x.n).toBeTruthy();
+    expect(new Set(GOODS.map((x: any) => x.n)).size).toBe(179);
+  });
 });
