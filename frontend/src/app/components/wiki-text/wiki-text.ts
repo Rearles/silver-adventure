@@ -83,6 +83,8 @@ export class WikiText {
   }
 
   onEnter(event: FocusEvent | MouseEvent, segment: LinkSegment): void {
+    // The focus coming back to a link after a click elsewhere is no reason to open its card.
+    if (event.type === 'focus' && !(event.currentTarget as HTMLElement).matches(':focus-visible')) return;
     this.preview.show(segment.target, event.currentTarget as HTMLElement);
   }
 

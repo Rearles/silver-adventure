@@ -8,12 +8,13 @@
 <link rel="stylesheet" href="creator.css">
 </head><body>
 <div id="top">
-<header id="head"><img id="face" alt="" hidden><div class="who"><h1><button id="home">NPC Creator</button></h1><div id="who" hidden><button id="nm" title="Change the name"></button></div></div><a id="trees" href="../">Family Trees</a><span class="gap"></span><button id="undo" hidden>Undo</button><span id="state" role="status">Loading…</span><button id="sel" aria-pressed="false" hidden>Selections So Far</button><button id="pdf" class="fill" hidden>Save PDF sheet</button></header>
+<header id="head"><img id="face" alt="" hidden><div class="who"><h1><button id="home">NPC Creator</button></h1><div id="who" hidden><button id="nm" title="Change the name"></button></div></div><a id="trees" href="../">Family Trees</a><span class="gap"></span><button id="undo" hidden>Undo</button><span id="state" role="status">Loading…</span><button id="sel" aria-expanded="false" hidden>Selections So Far</button><button id="pdf" class="fill" hidden>Save PDF sheet</button></header>
 <nav id="steps" aria-label="Tabs" hidden></nav>
 </div>
-<div id="bar" hidden></div><div id="note" role="status" hidden></div>
-<section id="cast"></section>
-<main id="main" hidden><section id="step"></section><aside id="drawer" aria-label="Selections So Far" hidden></aside><aside id="book" aria-label="Your rulebook" hidden></aside></main>
-<div id="tip" role="status" hidden></div><div id="toast" role="status" hidden></div>
+<div role="alert"><div id="bar" hidden></div></div><div role="status"><div id="note" hidden></div></div>
+<main><section id="cast"></section>
+<div id="main" hidden><section id="step"></section><dialog id="drawer" aria-label="Selections So Far" tabindex="-1" hidden></dialog><dialog id="book" aria-label="Your rulebook" tabindex="-1" hidden></dialog></div></main>
+<!-- What a screen reader is told: what changed, words explained, and short messages. -->
+<div id="say" class="sr" role="status"></div><div id="tip" hidden></div><div id="toasts" role="status"><div id="toast" hidden></div></div>
 <script src="rules.js"></script><script src="spells.js"></script><script src="gear.js"></script><script src="gearwords.js"></script><script src="words.js"></script><script src="faces.js"></script><script src="sheet.js"></script><script src="store.js"></script><script src="book.js"></script><script src="creator.js"></script>
 </body></html>

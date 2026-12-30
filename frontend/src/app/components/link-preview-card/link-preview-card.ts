@@ -1,6 +1,6 @@
 import { houseLabel } from '../../models/labels';
 import { NgStyle } from '@angular/common';
-import { Component, ElementRef, computed, inject } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, viewChild } from '@angular/core';
 import type { PersonLike } from '../../models/person';
 import { LinkPreviewService } from '../../services/link-preview.service';
 import { LoreDataService } from '../../services/lore-data.service';
@@ -25,7 +25,10 @@ const CARD_WIDTH = 320;
   imports: [NgStyle, WikiText],
   templateUrl: './link-preview-card.html',
   styleUrl: './link-preview-card.scss',
-  host: { '(document:pointerdown)': 'onPressAnywhere($event)' },
+  host: {
+    '(document:pointerdown)': 'onPressAnywhere($event)',
+    '(document:keydown.escape)': 'onEscape($event)',
+  },
 })
 export class LinkPreviewCard {
   readonly houseLabel = houseLabel;
@@ -36,6 +39,28 @@ export class LinkPreviewCard {
   private readonly loreUi = inject(LoreUiService);
 
   readonly target = this.preview.target;
+  private readonly card = viewChild<ElementRef<HTMLElement>>('card');
+
+  constructor() {
+    // Goes on top of everything, and inside the open panel its link is in: a panel makes
+    // whatever is outside it unreachable.
+    effect(() => {
+      const card = this.card()?.nativeElement;
+      const link = this.preview.anchor();
+      if (card === undefined || link === null) return;
+      const place = link.closest('dialog') ?? document.querySelector('app-root') ?? document.body;
+      const host = this.host.nativeElement;
+      if (host.parentElement !== place && !host.contains(link)) place.append(host);
+      if (typeof card.showPopover === 'function' && !card.matches(':popover-open')) card.showPopover();
+    });
+  }
+
+  /** Escape puts the card away and leaves the panel beneath it open. */
+  onEscape(event: Event): void {
+    if (this.target() === null || event.defaultPrevented) return;
+    event.preventDefault();
+    this.preview.hideNow();
+  }
 
   readonly person = computed<PersonLike | undefined>(() => {
     const t = this.target();
@@ -95,6 +120,8 @@ export class LinkPreviewCard {
   openLore(): void {
     const doc = this.lore();
     if (doc === undefined) return;
+    // The pressed button goes with the card. Closing the page comes back to the link.
+    this.preview.anchor()?.focus();
     this.preview.hideNow();
     this.loreUi.open(doc.id);
   }

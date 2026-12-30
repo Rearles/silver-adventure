@@ -1,4 +1,16 @@
-import { Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, LucideAngularModule } from 'lucide-angular';
 
 export interface DatePartsValue {
@@ -6,6 +18,10 @@ export interface DatePartsValue {
   month: number | null;
   year: number | null;
 }
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+let instances = 0;
 
 const MONTH_NAMES = [
   'January',
@@ -83,14 +99,20 @@ function daysInMonth(year: number, month: number): number {
 })
 export class DatePicker {
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly injector = inject(Injector);
+  private readonly trigger = viewChild<ElementRef<HTMLElement>>('trigger');
+  private readonly popup = viewChild<ElementRef<HTMLElement>>('popup');
 
   readonly day = input<number | null>(null);
   readonly month = input<number | null>(null);
   readonly year = input<number | null>(null);
   /** Used only for the trigger button's aria-label and the popup's empty-state prompt. */
   readonly label = input<string>('Date');
-  /** Forwarded to the trigger button so an existing `<label for="…">` keeps working unchanged. */
-  readonly id = input<string>('');
+  /** The trigger button's id, for the `<label for="…">` beside it. */
+  readonly triggerId = input<string>('');
+  /** What is wrong with the date, shown beneath it and read out with it. */
+  readonly error = input<string>('');
+  readonly errorId = `dp-error-${(instances += 1)}`;
 
   readonly dateChange = output<DatePartsValue>();
 
@@ -99,6 +121,7 @@ export class DatePicker {
   readonly ChevronsLeftIcon = ChevronsLeft;
   readonly ChevronsRightIcon = ChevronsRight;
   readonly monthNames = MONTH_NAMES;
+  readonly dayNames = DAY_NAMES;
 
   readonly isOpen = signal<boolean>(false);
 
@@ -157,9 +180,24 @@ export class DatePicker {
     if (!this.host.nativeElement.contains(event.target as Node)) this.isOpen.set(false);
   }
 
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
+  /** Closes the calendar alone: stopping the key here keeps the form around it open. */
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(event: Event): void {
+    if (!this.isOpen() || event.defaultPrevented) return;
+    event.preventDefault();
+    this.close();
+  }
+
+  @HostListener('focusout', ['$event'])
+  onFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    if (next !== null && !this.host.nativeElement.contains(next)) this.isOpen.set(false);
+  }
+
+  /** Closes, and puts the keyboard back on the date itself. */
+  private close(): void {
     this.isOpen.set(false);
+    this.trigger()?.nativeElement.focus();
   }
 
   toggle(): void {
@@ -171,6 +209,7 @@ export class DatePicker {
     this.draftMonth.set(this.month());
     this.draftYear.set(this.year());
     this.isOpen.set(true);
+    afterNextRender(() => this.popup()?.nativeElement.focus(), { injector: this.injector });
   }
 
   onYearInput(raw: string): void {
@@ -215,7 +254,7 @@ export class DatePicker {
     this.draftMonth.set(this.displayMonth());
     this.draftDay.set(day);
     this.emit();
-    this.isOpen.set(false);
+    this.close();
   }
 
   isSelectedDay(day: number): boolean {
@@ -227,7 +266,7 @@ export class DatePicker {
     this.draftMonth.set(null);
     this.draftYear.set(null);
     this.emit();
-    this.isOpen.set(false);
+    this.close();
   }
 
   /** A month/year change can strand a previously-picked day past the new month's end (31st → February). */

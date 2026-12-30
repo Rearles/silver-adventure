@@ -1,7 +1,7 @@
-<header>
+<div class="top-line">
   <h2>Nations and Houses</h2>
   <button type="button" class="btn btn-sm" (click)="closed.emit()">Close</button>
-</header>
+</div>
 <div class="body">
   <p>
     A player only sees a house or nation once they can see someone in it. An empty one is visible to
@@ -17,7 +17,7 @@
           (change)="renameNation(nation, nationName)"
         />
         @if (nation.houses.length === 0) {
-          <button type="button" class="btn btn-danger" (click)="removeNation(nation)">Remove</button>
+          <button type="button" class="btn btn-danger" [attr.aria-label]="'Remove ' + nation.name" (click)="removeNation(nation)">Remove</button>
         }
       </div>
       @for (house of nation.houses; track house) {
@@ -40,7 +40,7 @@
           @if (peopleIn(house) > 0) {
             <span>{{ peopleIn(house) }} {{ peopleIn(house) === 1 ? 'person' : 'people' }}</span>
           } @else {
-            <button type="button" class="btn btn-danger" (click)="removeHouse(house)">Remove</button>
+            <button type="button" class="btn btn-danger" [attr.aria-label]="'Remove house ' + house" (click)="removeHouse(house)">Remove</button>
           }
         </div>
       }
@@ -57,6 +57,8 @@
     <button type="submit" class="btn">Add nation</button>
   </form>
 </div>
-@if (message(); as text) {
-  <p class="message" role="status">{{ text }}</p>
-}
+<div role="status">
+  @if (message(); as text) {
+    <p class="message">{{ text }}</p>
+  }
+</div>

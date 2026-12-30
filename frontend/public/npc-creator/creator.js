@@ -13,6 +13,28 @@ let able = true, sps = '', spu = -1, gq = '', gc = 'Weapons', gg = '', cheap = t
 
 /* ---- saving ---- */
 const state = t => $('state').textContent = t;
+/* Read out by screen readers, once things have settled. */
+let sayAt = 0;
+const speak = t => { clearTimeout(sayAt); sayAt = setTimeout(() => { $('say').textContent = ''; $('say').textContent = t; }, 350); };
+/* A redraw replaces every button. This remembers the one in use, and afterwards goes back to it, or
+   to whatever took its place: the next row's, the entry it was in, or the page's title. */
+const can = 'button:not(:disabled):not([aria-hidden]),input,select,textarea,summary,a[href]', q$ = CSS.escape;
+function hold(root) {
+  const el = document.activeElement; if (!root.contains(el)) return () => {};
+  const ids = []; for (let x = el.parentElement; x && x !== root; x = x.parentElement) if (x.id && x.id !== 'body') ids.push(x.id);
+  const parts = () => [...root.querySelectorAll('#body>section')], part = parts().indexOf(el.closest('#body>section'));
+  const [k, v] = Object.entries(el.dataset)[0] || [], same = el.id ? '#' + q$(el.id) : k ? `[data-${k}="${q$(v)}"]` : '', n = same ? [...root.querySelectorAll(same)].indexOf(el) : -1;
+  const kind = k === 'rm' ? `[data-rm^="${v.split('.')[0]}."]` : '', row = kind ? [...root.querySelectorAll(kind)].indexOf(el) : -1;
+  return () => {
+    if (document.activeElement !== document.body && document.activeElement.isConnected) return;
+    const twins = same ? root.querySelectorAll(same) : [], rows = kind ? root.querySelectorAll(kind) : [];
+    let to = kind && !el.id ? rows[Math.min(row, rows.length - 1)] : twins[n] || twins[0];
+    if (to?.disabled) to = to.parentElement.querySelector('button:not(:disabled)');
+    for (const i of ids) to ||= $(i)?.querySelector(can);
+    to ||= parts()[part]?.querySelector(can);
+    (to || root.querySelector('h2'))?.focus({preventScroll: true});
+  };
+}
 // Saves without a step to undo: the answers and tabs, which are kept with the NPC but are not rules.
 function keep() { dirty = true; state('Saving…'); clearTimeout(timer); timer = setTimeout(flush, 1200); }
 /* Every change can be undone. Typing in one box counts as one change. */
@@ -42,13 +64,21 @@ const trouble = (e, t) => { bar(e?.signin ? 'Your sign-in as GM has run out. Sig
 const bar = t => { $('bar').hidden = !t; $('bar').textContent = t; size(); };
 let tt = 0;
 function toast(t, label, fn) {
-  $('toast').innerHTML = `<span>${esc(t)}</span>` + (label ? `<button>${esc(label)}</button>` : ''); $('toast').hidden = false;
+  $('toast').innerHTML = `<span>${esc(t)}</span>` + (label ? `<button>${esc(label)}</button>` : ''); $('toast').hidden = false; lift();
   if (label) $('toast').querySelector('button').onclick = () => { $('toast').hidden = true; fn(); };
   clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 7000);
 }
+/* For what nothing else can bring back. It stays until it is used or closed. */
+function offer(t, label, fn) {
+  const el = document.createElement('div'); el.innerHTML = `<span>${esc(t)}</span><button>${esc(label)}</button><button>Close</button>`; $('toasts').prepend(el);
+  const [yes, no] = el.querySelectorAll('button'), shut = f => () => { el.remove(); f?.(); if (document.activeElement === document.body) $(b ? 'step' : 'cast').querySelector('h2')?.focus(); };
+  yes.onclick = shut(fn); no.onclick = shut(); yes.focus();
+}
+/* A panel that covers the page makes the rest unreachable, so messages move inside it. */
+const lift = () => { const to = document.querySelector('dialog:modal') || document.body; if ($('toasts').parentElement !== to) to.append($('toasts')); };
 // The tabs and the points stay in view, so everything below has to know how tall they are.
 const size = () => { const h = $('head').offsetHeight, t = $('steps').hidden ? 0 : $('steps').offsetHeight, up = innerWidth > 760; document.body.style.setProperty('--hide', up ? '0px' : -h + 'px'); document.body.style.setProperty('--stick', (up ? h : 0) + t + 'px'); };
-addEventListener('resize', size);
+addEventListener('resize', size); new ResizeObserver(size).observe($('head')); // a long name takes two lines
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('npc-creator:' + k); localStorage.setItem('npc-creator:' + k, v); } catch { return null; } };
 
 /* ---- houses ---- */
@@ -84,9 +114,11 @@ function paintCast() {
   const list = [...cast].map(([i, x]) => [i, fill(x)]).filter(([, x]) => (x.name + ' ' + homeText(x) + ' ' + x.race + ' ' + x.title).toLowerCase().includes(q.toLowerCase())).sort((a, c) => (c[1].saved || 0) - (a[1].saved || 0));
   const groups = new Map(); for (const e of list) { const h = houseOf(e[1].house), k = h ? houseName(h) : e[1].house ? houseName({name: e[1].house}) : 'No house yet'; groups.has(k) ? groups.get(k).push(e) : groups.set(k, [e]); }
   const order = [...groups].sort(([a], [c]) => (a === 'No house yet') - (c === 'No house yet') || a.localeCompare(c));
-  $('cast').innerHTML = `<div class="top"><h2>Your NPCs</h2>${cast.size > 5 ? `<input id="q" type="search" placeholder="Find an NPC" aria-label="Find an NPC" value="${esc(q)}">` : ''}<button id="add"${loaded ? '' : ' disabled'}>Add from PDFs</button><button id="new" class="fill"${loaded ? '' : ' disabled'}>New NPC</button></div>` +
-    (list.length ? order.map(([h, l]) => `<div><div class="grp"><span>${esc(h)}</span><i>${l.length} ${l.length === 1 ? 'NPC' : 'NPCs'}</i></div>${l.map(([i, x]) => `<div class="npc" data-id="${esc(i)}"><button data-do="open"><b>${esc(x.name || 'No name yet')}</b><small>${[x.race, x.title].filter(Boolean).map(esc).join(', ') || 'Just started'}</small></button><span class="soft">${where(x)}</span><button data-do="from" aria-expanded="${from === i}">Use as a start</button><button data-do="del">Delete</button></div>${from === i ? `<form id="startfrom" class="card"><h3>Start a new NPC from ${esc(x.name || 'this one')}</h3><p class="soft">Choose what to carry over.</p><div class="t2">${CARRY.map(([k, t, on]) => `<label class="chk"><input type="checkbox" name="${k}"${on ? ' checked' : ''}>${t}</label>`).join('')}</div><p class="soft">Name, title, looks, silhouette, contacts and notes always start blank.</p><div class="pick"><button class="fill">Start this NPC</button></div></form>` : ''}`).join('')}</div>`).join('')
+  const back = hold($('cast'));
+  $('cast').innerHTML = `<div class="top"><h2 tabindex="-1">Your NPCs</h2>${cast.size > 5 ? `<input id="q" type="search" placeholder="Find an NPC" aria-label="Find an NPC" value="${esc(q)}">` : ''}<button id="add"${loaded ? '' : ' disabled'}>Add from PDFs</button><button id="new" class="fill"${loaded ? '' : ' disabled'}>New NPC</button></div>` +
+    (list.length ? order.map(([h, l]) => `<div><div class="grp"><h3>${esc(h)}</h3><i>${l.length} ${l.length === 1 ? 'NPC' : 'NPCs'}</i></div>${l.map(([i, x]) => `<div class="npc" data-id="${esc(i)}"><button data-do="open"><b>${esc(x.name || 'No name yet')}</b><small>${[x.race, x.title].filter(Boolean).map(esc).join(', ') || 'Just started'}</small></button><span class="soft">${where(x)}</span><button data-do="from" aria-expanded="${from === i}">Use as a start</button><button data-do="del">Delete</button></div>${from === i ? `<form id="startfrom" class="card"><h3>Start a new NPC from ${esc(x.name || 'this one')}</h3><p class="soft">Choose what to carry over.</p><div class="t2">${CARRY.map(([k, t, on]) => `<label class="chk"><input type="checkbox" name="${k}"${on ? ' checked' : ''}>${t}</label>`).join('')}</div><p class="soft">Name, title, looks, silhouette, contacts and notes always start blank.</p><div class="pick"><button class="fill">Start this NPC</button></div></form>` : ''}`).join('')}</div>`).join('')
       : `<p class="soft">${!loaded ? 'Loading your NPCs…' : cast.size ? 'No NPC matches that.' : 'Nobody here yet. Start one, and each tab will tell you what to do. Your work saves as you go.'}</p>`) + (loaded ? bookCard() : '');
+  back();
 }
 const bookCard = () => `<div class="card bk"><h3>Your rulebook</h3><p>${book.there ? 'Page numbers open your rulebook beside the step. The PDF is kept only in this browser.' : 'Choose your rulebook PDF once, and every page number opens that page beside the step. It is kept only in this browser, and never sent to this site.'}</p><div class="pick"><button data-book="pick">Choose ${book.there ? 'a different' : 'your rulebook'} PDF</button>${book.there ? '<button data-book="forget">Remove it from this browser</button>' : ''}</div></div>`;
 const again = () => { if (b) paint(); else paintCast(); };
@@ -104,7 +136,7 @@ document.addEventListener('click', e => {
   if (d.book === 'pick') pickBook();
   if (d.book === 'forget') book.forget().then(() => { leaf = 0; again(); toast('The rulebook was removed from this browser.'); }, () => toast('It could not be removed.'));
 });
-$('cast').oninput = e => { if (e.target.id === 'q') { q = e.target.value; const p = e.target.selectionStart; paintCast(); $('q')?.focus(); $('q')?.setSelectionRange(p, p); } };
+$('cast').oninput = e => { if (e.target.id === 'q') { q = e.target.value; const p = e.target.selectionStart; paintCast(); $('q')?.focus(); $('q')?.setSelectionRange(p, p); const n = $('cast').querySelectorAll('.npc').length; speak(n ? `${many(n, 'NPC')} found.` : 'No NPC matches that.'); } };
 const newId = () => crypto.randomUUID();
 $('cast').onclick = e => {
   const t = e.target.closest('button'); if (!t) return;
@@ -117,7 +149,7 @@ $('cast').onclick = e => {
     const put = () => { cast.set(i, x); paintCast(); store.set(i, x).catch(() => bar('That NPC could not be put back. Check your connection.')); };
     cast.delete(i); paintCast();
     busy = busy.then(() => store.remove(i)).catch(() => { cast.set(i, x); paintCast(); toast('That could not be deleted. Check your connection.'); });
-    toast(`${x.name || 'NPC'} deleted`, 'Undo', () => { busy = busy.then(put); });
+    offer(`${x.name || 'NPC'} deleted`, 'Undo', () => { busy = busy.then(put).then(() => { if (document.activeElement === $('cast').querySelector('h2')) $('cast').querySelector(`[data-id="${CSS.escape(i)}"] button`)?.focus(); }); });
   }
 };
 $('cast').onsubmit = e => {
@@ -155,11 +187,11 @@ function fromPdfs() {
 function open(i, x, s, isNew) {
   id = i; b = x; step = s; spq = ''; gq = ''; ged = -1; sps = ''; spu = -1; gc = 'Weapons'; gg = ''; able = cheap = skilled = true; qq = ''; qg = 'All'; item = ''; box = ''; note = null; primer = false; cmp = []; comparing = false; opened = new Set(); w = work(b); document.body.classList.add('open');
   $('cast').hidden = true; for (const k of ['steps', 'main', 'who', 'pdf', 'sel']) $(k).hidden = false; $('trees').className = 'mid';
-  fresh(); paint(true); size(); scrollTo(0, 0); if (isNew) keep(); else state('Saved');
+  fresh(); paint(true); size(); scrollTo(0, 0); $('step').querySelector('h2').focus({preventScroll: true}); if (isNew) keep(); else state('Saved');
 }
 function home() {
-  if (!b) return; seen(step); flush(); b = null; id = null; drawer = false; leaf = 0; from = null; tip(); document.body.classList.remove('open');
-  $('cast').hidden = false; for (const k of ['steps', 'main', 'who', 'pdf', 'sel', 'undo', 'note', 'drawer', 'book']) $(k).hidden = true; $('trees').className = ''; state(''); paintCast(); size(); scrollTo(0, 0);
+  if (!b) return; seen(step); flush(); b = null; id = null; drawer = false; leaf = 0; from = null; tip(); for (const k of ['drawer', 'book']) panel($(k), false); document.body.classList.remove('open');
+  $('cast').hidden = false; for (const k of ['steps', 'main', 'who', 'pdf', 'sel', 'undo', 'note']) $(k).hidden = true; $('trees').className = ''; state(''); paintCast(); size(); scrollTo(0, 0);
 }
 $('home').onclick = home; $('undo').onclick = undo;
 
@@ -246,7 +278,7 @@ function go(s, el) {
   const away = s !== step || primer; box = ''; tip();
   if (s !== step) { const old = step; seen(old); step = s; note = remind(old); if (note?.step === s) note = null; b.ui.last = s; keep(); spq = ''; comparing = false; item = ''; } else if (note?.step === s) note = null;
   primer = false; const row = el?.match(/^f-gear\.(\d+)\./); if (row) ged = +row[1]; if (el?.startsWith('e-')) { item = el.slice(2); if (/^(assets|flaws):/.test(item)) { qk = item.split(':')[0]; qg = 'All'; qq = ''; } if (item.startsWith('skill:')) opened.add('g' + SKILLS.findIndex(g => g[1].includes(item.slice(6)))); }
-  paint(away); if (away) { if (scrollY > $('head').offsetHeight || innerWidth > 760) scrollTo(0, 0); $('steps').querySelector('[aria-current]')?.scrollIntoView({block: 'nearest', inline: 'center'}); }
+  paint(away); if (away) { if (document.activeElement === document.body) $('step').querySelector('h2').focus({preventScroll: true}); if (scrollY > $('head').offsetHeight || innerWidth > 760) scrollTo(0, 0); $('steps').querySelector('[aria-current]')?.scrollIntoView({block: 'nearest', inline: 'center'}); }
   const t = el && $(el); if (t) { t.scrollIntoView({block: 'center'}); (t.matches('input,button,select') ? t : t.querySelector('button,input,select'))?.focus({preventScroll: true}); t.classList.add('hit'); setTimeout(() => t.classList.remove('hit'), 1600); }
 }
 
@@ -264,8 +296,8 @@ const VIEW = {
     const fits = n => u.magic && CASTS[u.magic][2].includes(n) ? `<em>suits ${CASTS[u.magic][1]}</em>` : '', rs = r => suit('race', r) ? `<em>suits ${suit('race', r)}</em>` : '', even = !b.race && ['attr', 'skill', 'magic', 'res'].every(k => S[k] === 3) && bp === 15;
     return `${!u.seen.length ? '<div class="card line"><span>First time, or been a while? The primer explains dice, steps and slots on one page.</span><button data-primer>Read the primer</button></div>' : ''}
       <label class="nm">Name<input id="f-name" data-k="name" value="${esc(b.name)}" placeholder="You can leave this until last" autocomplete="off"></label>
-      <div class="t2"><section><h4>What do they mostly do?</h4>${ask('do', DOES, u.do)}</section><section><h4>Do they use magic?</h4>${ask('magic', CASTS, u.magic)}</section></div>
-      <section id="f-bp"><h4>How strong should they be?</h4><div class="pick">${[[12, 'less capable'], [15, 'a player’s equal'], [18, 'more powerful'], [21, 'takes on the group']].map(([n, t]) => `<button data-bp="${n}" id="bp${n}" aria-pressed="${bp === n}">${n}, ${t}</button>`).join('')}</div>
+      <div class="t2"><section><h3 class="h4">What do they mostly do?</h3>${ask('do', DOES, u.do)}</section><section><h3 class="h4">Do they use magic?</h3>${ask('magic', CASTS, u.magic)}</section></div>
+      <section id="f-bp"><h3 class="h4">How strong should they be?</h3><div class="pick">${[[12, 'less capable'], [15, 'a player’s equal'], [18, 'more powerful'], [21, 'takes on the group']].map(([n, t]) => `<button data-bp="${n}" id="bp${n}" aria-pressed="${bp === n}">${n}, ${t}</button>`).join('')}</div>
       <div class="bp">${stepper('bp', 'build points', bp, bp > 5, bp < 25)}<p>${how} ${pg('192, 196')}</p></div></section>
       <section>${hd('Share out the points', left('bp', 'build points', w.bpUsed, b.bp))}
       <table class="grid"><thead><tr><th>Costs</th>${[5, 4, 3, 2, 1].map(n => `<th scope="col">${n}</th>`).join('')}</tr></thead><tbody>
@@ -283,8 +315,8 @@ const VIEW = {
       const d = RACES[r], x = RACEWORDS[r], all = {...d.a, ...d.s}, up = Object.fromEntries(Object.entries(all).filter(e => e[1] > 0)), dn = Object.fromEntries(Object.entries(all).filter(e => e[1] < 0)), me = b.race === r;
       return entry('race:' + r, r, esc(x[0]), `<span class="soft gr">${me ? '<b class="tick">Chosen</b>, ' : suit('race', r) ? `Suits ${suit('race', r)}, ` : ''}${many(d.slot, 'point')}</span>`, () => {
         const a = what(c => { c.race = ''; }), z = what(c => { c.race = r; }), min = ATTR.filter(k => d.a[k] < 0), rowsOf = [['Build points', `${a.bpUsed} of ${b.bp}`, z.bpUsed > b.bp ? `<span class="bad">${z.bpUsed} of ${b.bp}, ${z.bpUsed - b.bp} too many</span>` : `${z.bpUsed} of ${b.bp}${z.bpUsed === b.bp ? ', all spent' : ''}`], ...ATTR.filter(k => a.attr[k].val !== z.attr[k].val).map(k => [ATTRNAME[k], die(a.attr[k].val), die(z.attr[k].val)]), ...(a.health !== z.health ? [['Health', a.health, z.health]] : []), ...Object.keys(d.s).filter(s => a.skills[s].val !== z.skills[s].val).map(s => [s, die(a.skills[s].val), die(z.skills[s].val)]), ['Movement', '', z.move + ' m']];
-        return `<div class="two"><div><h4>Strengths</h4><p>${plus(up).length ? tell(plus(up).join(', ').replace(/([+−]\d)/, (m) => `${m} ${m === '+1' ? 'step' : 'steps'}`)) + '. ' : ''}${esc(x[2])}${!plus(up).length && !x[2] ? 'None.' : ''}</p></div><div><h4>Drawbacks</h4><p>${plus(dn).length ? esc(plus(dn).join(', ').replace(/(−\d)/, m => `${m} ${m === '−1' ? 'step' : 'steps'}`)) + '. ' : ''}${dn.TOU ? 'Less health. ' : ''}${min.length ? `You must buy at least ${min.map(k => `${die(4 - 2 * d.a[k])} in ${ATTRNAME[k]}`).join(', ')}. ` : ''}${esc(x[3])}${!plus(dn).length && !x[3] ? 'None.' : ''}</p></div></div>
-          <div class="two"><div><h4>Suits</h4><p>${esc(x[1])}.</p></div></div><div class="rip"><h4>What it ${me ? 'does' : 'would do'} to this NPC</h4><table class="ba"><tr><td></td><td>Without a race</td><td class="soft">As ${/^[AEIOU]/.test(r) ? 'an' : 'a'} ${r}</td></tr>${rowsOf.map(l => `<tr><td>${l[0]}</td><td>${l[1]}</td><td>${l[2]}</td></tr>`).join('')}</table></div>
+        return `<div class="two"><div><h3 class="h4">Strengths</h3><p>${plus(up).length ? tell(plus(up).join(', ').replace(/([+−]\d)/, (m) => `${m} ${m === '+1' ? 'step' : 'steps'}`)) + '. ' : ''}${esc(x[2])}${!plus(up).length && !x[2] ? 'None.' : ''}</p></div><div><h3 class="h4">Drawbacks</h3><p>${plus(dn).length ? esc(plus(dn).join(', ').replace(/(−\d)/, m => `${m} ${m === '−1' ? 'step' : 'steps'}`)) + '. ' : ''}${dn.TOU ? 'Less health. ' : ''}${min.length ? `You must buy at least ${min.map(k => `${die(4 - 2 * d.a[k])} in ${ATTRNAME[k]}`).join(', ')}. ` : ''}${esc(x[3])}${!plus(dn).length && !x[3] ? 'None.' : ''}</p></div></div>
+          <div class="two"><div><h3 class="h4">Suits</h3><p>${esc(x[1])}.</p></div></div><div class="rip"><h3 class="h4">What it ${me ? 'does' : 'would do'} to this NPC</h3><table class="ba"><tr><td></td><th scope="col">Without a race</th><th scope="col" class="soft">As ${/^[AEIOU]/.test(r) ? 'an' : 'a'} ${r}</th></tr>${rowsOf.map(l => `<tr><th scope="row">${l[0]}</th><td>${l[1]}</td><td>${l[2]}</td></tr>`).join('')}</table></div>
           ${r === 'Human' && me ? human() : ''}<div class="pick"><button class="fill" id="r-${r}" data-race="${r}"${me ? ' aria-pressed="true"' : ''}>${me ? 'Chosen' : 'Choose ' + r}</button><button id="c-${r}" data-cmp="${r}"${!cmp.includes(r) && cmp.length > 2 ? ' disabled' : ''}>${cmp.includes(r) ? 'Take out of the comparison' : 'Compare'}</button>${pg(d.p)}</div>`;
       });
     }).join('')}</div>${b.race === 'Human' && item !== 'race:Human' ? `<section class="card">${human()}</section>` : ''}`;
@@ -313,7 +345,7 @@ const VIEW = {
     if (m === 2 && !w.mHave && !w.mUsed && !b.spells.length) return `${spareHere('magic')}<div class="card"><p>This NPC is Mundane, with no spells or schools. Simple magic items still work, such as a flaming sword. Two spare Flaw points would buy a school point. ${pg(24)}</p></div>`;
     const closed = s => m < 5 && s === 'Conjuration' && !w.mast[s];
     return `${spareHere('magic')}<section>${hd('Schools', left('mast', 'school points', w.mUsed, w.mHave))}<div>${SCHOOLS.map(s => `<div class="row sch" id="e-school:${s}"><span>${s}${suits('school', s)}<br><small class="soft">${SCHOOLWORDS[s]}</small></span>${closed(s) ? '<span class="soft">Closed</span>' : `<select id="f-mast.${s}" data-k="mast.${s}" data-n data-re aria-label="Level in ${s}">${[[0, 'Forbidden'], [1, 'Adept, 1 point'], [2, 'Practitioner, 2 points'], [4, 'Master, 4 points']].map(([v, t]) => opt(v, w.mast[s], t)).join('')}</select>`}</div>`).join('')}</div></section>
-      <details data-d="levels" class="card"${opened.has('levels') || !w.mUsed ? ' open' : ''}><summary><span>What the levels mean</span></summary><table class="w"><tr><th>Level<th>Costs<th>Strongest spell<th>Best skill die<th>Free skill points</tr><tr><td>Adept<td>1<td>Force 3<td>d6<td>None</tr><tr><td>Practitioner<td>2<td>Force 6<td>d12<td>2</tr><tr><td>Master<td>4<td>No limit<td>No limit<td>4</tr></table><p class="soft">${m === 3 ? 'With 3 points: one Practitioner and one Adept, or three Adepts.' : m === 4 ? 'A Mage can be Master of one school only.' : m === 5 ? 'A Conjurer needs at least Adept in all five schools.' : ''} ${pg(25)}</p></details>
+      <details data-d="levels" class="card"${opened.has('levels') || !w.mUsed ? ' open' : ''}><summary><span>What the levels mean</span></summary><table class="w lv"><tr><th scope="col">Level<th scope="col">Costs<th scope="col">Strongest spell<th scope="col">Best skill die<th scope="col">Free skill points</tr><tr><th scope="row">Adept<td>1<td>Force 3<td>d6<td>None</tr><tr><th scope="row">Practitioner<td>2<td>Force 6<td>d12<td>2</tr><tr><th scope="row">Master<td>4<td>No limit<td>No limit<td>4</tr></table><p class="soft">${m === 3 ? 'With 3 points: one Practitioner and one Adept, or three Adepts.' : m === 4 ? 'A Mage can be Master of one school only.' : m === 5 ? 'A Conjurer needs at least Adept in all five schools.' : ''} ${pg(25)}</p></details>
       ${spells()}`;
   },
   skill() {
@@ -353,16 +385,16 @@ const human = () => `<div class="human"><h3>Human bonus</h3><div class="pick">${
 /* Two or three races side by side, as this NPC. The best in each row has a black box and a tick, so it never depends on color alone. */
 function compare() {
   const W = cmp.map(r => what(c => { c.race = r; })), low = {Cost: 1}, rows = [['Cost', r => RACES[r].slot, r => many(RACES[r].slot, 'build point')], ...ATTR.map(a => [ATTRNAME[a], (r, i) => W[i].attr[a].val, (r, i) => die(W[i].attr[a].val)]), ['Health', (r, i) => W[i].health, (r, i) => W[i].health], ['Movement', (r, i) => W[i].move, (r, i) => W[i].move + ' m']];
-  return `<section><div class="hd2"><h3>Side by side</h3><button data-cmpback>Back to all races</button></div><div class="scroll"><table class="cp"><thead><tr><th></th>${cmp.map(r => `<th scope="col">${r}</th>`).join('')}</tr></thead><tbody>${rows.map(([t, v, s]) => { const n = cmp.map(v), top = low[t] ? Math.min(...n) : Math.max(...n), same = n.every(x => x === n[0]); return `<tr><th scope="row">${t}</th>${cmp.map((r, i) => { const best = !same && n[i] === top; return `<td${best ? ' class="b"' : ''}>${best ? '<span class="tk" aria-label="Best">✓</span> ' : ''}${s(r, i)}</td>`; }).join('')}</tr>`; }).join('')}
+  return `<section><div class="hd2"><h3>Side by side</h3><button data-cmpback>Back to all races</button></div><div class="scroll"><table class="cp"><thead><tr><td></td>${cmp.map(r => `<th scope="col">${r}</th>`).join('')}</tr></thead><tbody>${rows.map(([t, v, s]) => { const n = cmp.map(v), top = low[t] ? Math.min(...n) : Math.max(...n), same = n.every(x => x === n[0]); return `<tr><th scope="row">${t}</th>${cmp.map((r, i) => { const best = !same && n[i] === top; return `<td${best ? ' class="b"' : ''}>${best ? '<span class="tk" aria-hidden="true">✓</span><span class="sr">Best:</span> ' : ''}${s(r, i)}</td>`; }).join('')}</tr>`; }).join('')}
     <tr><th scope="row">Skills</th>${cmp.map(r => `<td>${Object.entries(RACES[r].s).map(([k, n]) => `${k} ${n > 0 ? '+' : '−'}${Math.abs(n)}`).join(', ')}</td>`).join('')}</tr><tr><th scope="row">Also</th>${cmp.map(r => `<td>${esc([RACEWORDS[r][2], RACEWORDS[r][3]].filter(Boolean).join(' '))}</td>`).join('')}</tr>
-    <tr><th></th>${cmp.map(r => `<td><button class="fill" data-race="${r}"${b.race === r ? ' aria-pressed="true"' : ''}>${b.race === r ? 'Chosen' : 'Choose'}</button></td>`).join('')}</tr></tbody></table></div><p class="soft">A black box with a tick marks the best in each row. The dice are this NPC’s, with the race added.</p></section>`;
+    <tr><th scope="row"><span class="sr">Choose</span></th>${cmp.map(r => `<td><button class="fill" data-race="${r}"${b.race === r ? ' aria-pressed="true"' : ''}>${b.race === r ? 'Chosen' : 'Choose'}<span class="sr"> ${r}</span></button></td>`).join('')}</tr></tbody></table></div><p class="soft">A black box with a tick marks the best in each row. The dice are this NPC’s, with the race added.</p></section>`;
 }
 /* One Asset or Flaw, with its ratings side by side and what each would do to the points. */
 function quality(k, d) {
   const t = QUALWORDS[d[0]], i = b[k].findIndex(x => x.n === d[0]), mine = b[k][i], clash = d[0] === 'Bland' && b.flaws.some(x => x.n === 'Memorable') ? 'Not with Memorable' : d[0] === 'Memorable' && b.assets.some(x => x.n === 'Bland') ? 'Not with Bland' : '';
   const effect = r => { const z = what(c => { const at = c[k].find(x => x.n === d[0]); at ? at.r = r : c[k].push({n: d[0], r}); }), s = z.have - w.have, a = (POOL.attr[z.S.attr] + Math.min(0, z.net)) - (POOL.attr[w.S.attr] + Math.min(0, w.net)), p = [s && many(Math.abs(s), 'spare Flaw point'), a && many(Math.abs(a), 'attribute point')].filter(Boolean).join(' and ');
     return Math.abs(z.net) > 6 ? `<span class="bad">Your Assets and Flaws would differ by ${Math.abs(z.net)}. The limit is 6.</span>` : !p ? k === 'assets' ? 'Costs nothing extra.' : 'It goes towards your Assets.' : s > 0 || a > 0 ? `Gives back ${p}.` : `Uses ${p}.`; };
-  const add = r => mine ? mine.r === r ? `<button data-rm="${k}.${i}">Remove</button>` : `<button id="a-${r}" data-rate="${k}.${i}.${r}">Change to ${r}</button>` : `<button id="a-${r}" class="fill" data-addq="${k}|${esc(d[0])}|${r}">Add${d[1].length > 1 ? ' at ' + r : ' ' + esc(d[0])}</button>`;
+  const add = r => mine ? mine.r === r ? `<button id="a-${r}" data-rm="${k}.${i}">Remove</button>` : `<button id="a-${r}" data-rate="${k}.${i}.${r}">Change to ${r}</button>` : `<button id="a-${r}" class="fill" data-addq="${k}|${esc(d[0])}|${r}">Add${d[1].length > 1 ? ' at ' + r : ' ' + esc(d[0])}</button>`;
   const right = mine ? `<b class="tick">Chosen at ${esc(mine.r)}</b>` : clash || (d[1].length > 1 ? d[1].slice(0, -1).join(', ') + ' or ' + d[1].at(-1) : d[1][0]);
   return entry(k + ':' + d[0], esc(d[0]), esc(t[1]), `<span class="soft gr">${right}</span>`, () => `<p>${tell(t[2])} ${pg(d[2])}</p><p>${lbl('When it comes up.')} ${esc(t[3])}</p>${t[4] ? `<div class="two rates">${d[1].map(r => `<div><h4>At ${r}${mine?.r === r ? ', chosen' : ''}</h4><p>${esc(t[4][r])}</p>${mine?.r === r ? '' : `<p class="soft">${effect(r)}</p>`}${add(r)}</div>`).join('')}</div>` : `${mine ? '' : `<p>${lbl('What it ' + (k === 'assets' ? 'costs' : 'gives') + '.')} ${effect(d[1][0])}</p>`}<div class="pick">${add(d[1][0])}</div>`}${mine && !d[4] && !d[5] ? `<label>Note${inp(`${k}.${i}.note`, 'Note, for ' + d[0], 'Anything to remember about it')}</label>` : ''}`);
 }
@@ -473,45 +505,59 @@ function good(x) {
   return line('i:' + x.n, x.n, [], x.c, () => `${saids(l)}${uses.length ? `<p>${who()} does not have ${uses.map(esc).join(' or ')} yet. To add ${uses.length > 1 ? 'them' : 'it'}, return to ${toSkill(uses[0], 'Skills')}.</p>` : ''}${said(`${x.g}. ${all}`)}<p>${pg(x.p)}</p>`, x.line);
 }
 function primerPage() {
-  return `<div class="lead"><h2>How a character works</h2><button data-primer>Close</button></div><div id="body"><div class="t2">${PRIMER.map(([h, t, p]) => `<div class="card"><h3>${h}</h3><p>${t} ${pg(p)}</p></div>`).join('')}</div>
-    <div class="card"><h3>One example</h3><table class="w"><tr><td>Race: Orc, 4 build points<td>Strength goes up 2 steps, free</tr><tr><td>Attributes slot 3<td>56 points to buy eight dice</tr><tr><td>Strength d8<td>Costs 8 points</tr><tr><td>With the Orc’s 2 steps<td>Strength is now d12</tr></table></div>
+  return `<div class="lead"><h2 tabindex="-1">How a character works</h2><button data-primer>Close</button></div><div id="body"><div class="t2">${PRIMER.map(([h, t, p]) => `<div class="card"><h3>${h}</h3><p>${t} ${pg(p)}</p></div>`).join('')}</div>
+    <div class="card"><h3>One example</h3><table class="w"><tr><th scope="row">Race: Orc, 4 build points<td>Strength goes up 2 steps, free</tr><tr><th scope="row">Attributes slot 3<td>56 points to buy eight dice</tr><tr><th scope="row">Strength d8<td>Costs 8 points</tr><tr><th scope="row">With the Orc’s 2 steps<td>Strength is now d12</tr></table></div>
     ${bookCard()}
     <div class="pick"><button class="fill" data-primer>Start with Slots</button></div></div>`;
 }
 
 /* ---- painting ---- */
 function paint(top) {
-  const held = document.activeElement?.id, el = $('step'), y = scrollY, i = STEPS.findIndex(s => s[0] === step), S = STEPS[i], guide = pref('guide') !== 'off';
-  el.innerHTML = primer ? primerPage() : `<div class="lead"><h2>${S[1]}</h2><span><button class="link" data-guide>${guide ? 'Hide the guide' : 'Show the guide'}</button>${step === 'slots' && b.ui.seen.length ? '<button class="link" data-primer>Primer</button>' : ''}${pg(S[2])}</span></div><div id="body">${guide ? `<div class="guide">${['What it is.', 'Why it matters.', 'Do this now.'].map((t, n) => `<p>${lbl(t)} ${GUIDE[step][n]}</p>`).join('')}</div>` : ''}${fixes(step)}${VIEW[step]()}</div><div class="next">${i ? `<button data-go="${STEPS[i - 1][0]}">Back to ${STEPS[i - 1][1]}</button>` : '<span></span>'}${STEPS[i + 1] ? `<button class="fill" data-go="${STEPS[i + 1][0]}">Next, ${STEPS[i + 1][1]}</button>` : ''}</div>`;
+  const el = $('step'), back = hold(el), was = counters(), y = scrollY, i = STEPS.findIndex(s => s[0] === step), S = STEPS[i], guide = pref('guide') !== 'off';
+  el.innerHTML = primer ? primerPage() : `<div class="lead"><h2 tabindex="-1">${S[1]}</h2><span><button class="link" data-guide>${guide ? 'Hide the guide' : 'Show the guide'}</button>${step === 'slots' && b.ui.seen.length ? '<button class="link" data-primer>Primer</button>' : ''}${pg(S[2])}</span></div><div id="body">${guide ? `<div class="guide">${['What it is.', 'Why it matters.', 'Do this now.'].map((t, n) => `<p>${lbl(t)} ${GUIDE[step][n]}</p>`).join('')}</div>` : ''}${fixes(step)}${VIEW[step]()}</div><div class="next">${i ? `<button data-go="${STEPS[i - 1][0]}">Back to ${STEPS[i - 1][1]}</button>` : '<span></span>'}${STEPS[i + 1] ? `<button class="fill" data-go="${STEPS[i + 1][0]}">Next, ${STEPS[i + 1][1]}</button>` : ''}</div>`;
   if (!top && scrollY !== y) scrollTo(0, y);
-  if (held && !top && $(held) && document.activeElement?.id !== held) {
-    let f = $(held); if (f.disabled) f = f.parentElement.querySelector('button:not(:disabled)') || f;
-    f.focus({preventScroll: true});
-  }
+  if (!top) { back(); const now = counters(), more = [...now].filter(([k, t]) => was.has(k) && was.get(k) !== t).map(([, t]) => t); if (more.length) speak(more.join('. ')); }
   side();
 }
+/* The points left and the dice bought, to tell what a press has changed. */
+const counters = () => new Map([...$('step').querySelectorAll('.num')].map(n => [n.lastElementChild.id, n.lastElementChild.getAttribute('aria-label').replace(/^Raise /, '') + ' ' + n.querySelector('output').textContent]).concat([...$('step').querySelectorAll('[data-ct]')].map(c => [c.id, c.firstChild.textContent.trim()])));
 function side() {
   const cur = document.activeElement?.closest?.('#steps') ? document.activeElement.dataset.go : '';
-  $('steps').innerHTML = STEPS.map(([k, t]) => { const [c, m, say] = mark(k); return `<button data-go="${k}"${k === step ? ' aria-current="step"' : ''}${c ? ` class="${c}" aria-label="${t}, ${say}"` : ''}>${t}${c ? `<i>${m}</i>` : ''}</button>`; }).join('');
+  $('steps').innerHTML = STEPS.map(([k, t]) => { const [c, m, say] = mark(k); return `<button data-go="${k}"${k === step ? ' aria-current="step"' : ''}${c ? ` class="${c}"` : ''}>${t}${c ? `<i aria-hidden="true">${m}</i><span class="sr">, ${say}</span>` : ''}</button>`; }).join('');
   if (cur) $('steps').querySelector(`[data-go="${cur}"]`)?.focus();
   $('nm').textContent = b.name.trim() || 'No name yet';
   $('face').hidden = !b.silhouette; if (b.silhouette) { const u = `../silhouettes/${encodeURIComponent(b.silhouette)}.webp`; if ($('face').getAttribute('src') !== u) $('face').src = u; $('face').className = b.silhouetteFlipped ? 'turn' : ''; }
-  $('note').hidden = !note; if (note) $('note').innerHTML = `<span>${lbl(TAB[note.step] + '.')} ${note.html}</span><button data-go="${note.step}">Go back to ${TAB[note.step]}</button><button data-later>Leave it for now</button>`;
-  $('sel').setAttribute('aria-pressed', drawer); $('drawer').hidden = !drawer; document.body.classList.toggle('drawn', drawer); if (drawer) { const y = $('drawer').scrollTop; $('drawer').innerHTML = selections(); $('drawer').scrollTop = y; }
+  const text = note ? `<span>${lbl(TAB[note.step] + '.')} ${note.html}</span><button data-go="${note.step}">Go back to ${TAB[note.step]}</button><button data-later>Leave it for now</button>` : '';
+  $('note').hidden = !note; if ($('note').dataset.now !== text) { $('note').dataset.now = text; $('note').innerHTML = text; } // the same words aren't read out twice
+  $('sel').setAttribute('aria-expanded', drawer); document.body.classList.toggle('drawn', drawer); if (drawer) { const y = $('drawer').scrollTop, back = hold($('drawer')); if ($('drawer').contains($('toasts'))) document.body.append($('toasts')); $('drawer').innerHTML = selections(); $('drawer').scrollTop = y; back(); } panel($('drawer'), drawer);
   leafs();
 }
+/* Beside the step where there is room. On a small screen the panel covers the page, so there it also keeps the keyboard inside. */
+function panel(el, on) {
+  const over = on && innerWidth <= 1000, was = el.open && el.matches(':modal');
+  if (el.open && (!on || over !== was)) { if (el.contains($('toasts'))) document.body.append($('toasts')); el.close(); }
+  el.hidden = !on; if (!on || el.open) return;
+  if (over) { el.showModal(); el.focus(); } else el.setAttribute('open', '');
+}
+for (const k of ['drawer', 'book']) {
+  $(k).addEventListener('cancel', e => { if (e.target === $(k)) e.preventDefault(); });
+  $(k).addEventListener('close', () => { if ($(k).hidden || $(k).open) return; k === 'book' ? shut() : (drawer = false, side()); });
+}
+/* The page number pressed, to go back to when the rulebook closes. */
+let asked = null;
+function shut() { leaf = 0; side(); if (document.activeElement === document.body) (asked?.isConnected ? asked : $('step').querySelector(asked ? `[data-page="${asked.dataset.page}"]` : 'h2') || $('step').querySelector('h2')).focus({preventScroll: true}); }
 /* The rulebook page beside the step. It is drawn again only when the page, size or room changes. */
 function leafs() {
-  const el = $('book'); el.hidden = !leaf; document.body.classList.toggle('read', !!leaf); if (!leaf) { el.innerHTML = ''; el.dataset.at = ''; return; }
+  const el = $('book'); panel(el, !!leaf); document.body.classList.toggle('read', !!leaf); if (!leaf) { el.innerHTML = ''; el.dataset.at = ''; return; }
   if (el.dataset.at === `${leaf}`) return; el.dataset.at = leaf;
-  if (!el.firstChild) el.innerHTML = `<div class="hd2"><h2></h2><span class="ends"><a class="btn" target="npc-rulebook">Open in a new tab</a><button data-leaf="0">Close</button></span></div><div class="sheet" tabindex="0"><canvas role="img"></canvas><p class="soft" role="status"></p></div><div class="turns"><button data-leaf="-"></button><span><button data-zoom="-" aria-label="Smaller">−</button><button data-zoom="+" aria-label="Larger">+</button></span><button data-leaf="+"></button></div><p class="soft">Kept only in this browser. <button class="link" data-book="pick">Choose a different PDF</button></p>`;
+  if (!el.firstChild) el.innerHTML = `<div class="hd2"><h2></h2><span class="ends"><a class="btn" target="npc-rulebook">Open in a new tab</a><button data-leaf="0">Close</button></span></div><div class="sheet" tabindex="0" role="region"><div class="leaf"><canvas role="img"></canvas></div><p class="soft" role="status"></p></div><div class="turns"><button data-leaf="-"></button><span><button data-zoom="-" aria-label="Smaller">−</button><button data-zoom="+" aria-label="Larger">+</button></span><button data-leaf="+"></button></div><p class="soft">Kept only in this browser. <button class="link" data-book="pick">Choose a different PDF</button></p>`;
   const [back, on] = el.querySelectorAll('.turns [data-leaf]'), c = el.querySelector('canvas'), say = el.querySelector('.sheet p'), room = el.querySelector('.sheet'), n = leaf;
-  el.querySelector('h2').textContent = `Your rulebook, p. ${n}`; el.querySelector('.btn').href = `book.html#${n}`; back.textContent = `‹ p. ${n - 1}`; back.disabled = n < 2; on.textContent = `p. ${n + 1} ›`; c.setAttribute('aria-label', `Rulebook page ${n}`);
+  el.querySelector('h2').textContent = `Your rulebook, p. ${n}`; el.querySelector('.btn').href = `book.html#${n}`; back.textContent = `‹ p. ${n - 1}`; back.disabled = n < 2; on.textContent = `p. ${n + 1} ›`; for (const x of [c, room]) x.setAttribute('aria-label', `Rulebook page ${n}`);
   const [less, more] = el.querySelectorAll('[data-zoom]'); less.disabled = zoom <= 1; more.disabled = zoom >= 3;
   const slow = setTimeout(() => { say.textContent = `Opening page ${n}…`; }, 250);
   book.draw(c, n, Math.floor(room.clientWidth * zoom)).then(() => book.pages()).then(p => { clearTimeout(slow); if (leaf === n) { say.textContent = ''; on.disabled = n >= p; } }, e => { clearTimeout(slow); console.error(e); if (leaf === n) say.textContent = 'This page could not be opened. Choose the PDF again below.'; });
 }
-let wait = 0; addEventListener('resize', () => { if (!leaf) return; clearTimeout(wait); wait = setTimeout(() => { $('book').dataset.at = ''; leafs(); }, 200); });
+let wait = 0; addEventListener('resize', () => { if (!b) return; if (drawer) panel($('drawer'), true); if (!leaf) return; clearTimeout(wait); wait = setTimeout(() => { $('book').dataset.at = ''; leafs(); }, 200); });
 /* Only what has been filled in, grouped by tab. Tapping a line goes to it. */
 function selections() {
   const sk = SKILLS.flatMap(s => s[1]).filter(s => w.skills[s].base).sort((x, y) => w.skills[y].val - w.skills[x].val), was = blank(), group = (s, l) => l.length ? `<div><h3>${TAB[s]}</h3>${l.map(([t, v, el]) => `<button class="ln" data-to="${esc(s + '|' + (el || ''))}"><span>${esc(t)}</span><span>${esc(v)}</span></button>`).join('')}</div>` : '';
@@ -526,9 +572,11 @@ function selections() {
   return `<div class="hd2"><h2>Selections So Far</h2><button data-sel>Close</button></div>${h || '<p class="soft">Nothing yet. What you choose will collect here.</p>'}`;
 }
 /* The meaning of a game word, beside the word. */
+let word = null;
 function tip(t) {
-  const el = $('tip'); if (!t || el.dataset.for === t.dataset.wd && !el.hidden) { el.hidden = true; return; }
-  const [n, s, p] = WORDS[t.dataset.wd], r = t.getBoundingClientRect(); el.dataset.for = t.dataset.wd; el.innerHTML = `${lbl(n + '.')} ${s} ${pg(p)}`; el.hidden = false;
+  const el = $('tip'); word?.removeAttribute('aria-expanded'); if (!t || el.dataset.for === t.dataset.wd && !el.hidden) { el.hidden = true; word = null; return; }
+  word = t; t.setAttribute('aria-expanded', 'true');
+  const [n, s, p] = WORDS[t.dataset.wd], r = t.getBoundingClientRect(); el.dataset.for = t.dataset.wd; el.innerHTML = `${lbl(n + '.')} ${s} ${pg(p)}`; el.hidden = false; speak(el.textContent);
   el.style.left = Math.max(12, Math.min(r.left + scrollX, innerWidth - el.offsetWidth - 12)) + 'px'; el.style.top = r.bottom + scrollY + 6 + 'px';
 }
 const redo = () => { change(); paint(); };
@@ -536,11 +584,11 @@ const redo = () => { change(); paint(); };
 /* ---- editing ---- */
 document.addEventListener('input', e => {
   const t = e.target; if (!b) return;
-  if (['spq', 'qq', 'gq'].includes(t.id)) { t.id === 'qq' ? qq = t.value : t.id === 'gq' ? gq = t.value : spq = t.value; const p = t.selectionStart, i = t.id; paint(); $(i).setSelectionRange(p, p); return; }
+  if (['spq', 'qq', 'gq'].includes(t.id)) { t.id === 'qq' ? qq = t.value : t.id === 'gq' ? gq = t.value : spq = t.value; const p = t.selectionStart, i = t.id; paint(); $(i).setSelectionRange(p, p); const n = $('step').querySelectorAll('.gh[data-open]').length; speak(n ? `${n} found.` : 'Nothing matches.'); return; }
   const k = t.dataset?.k; if (!k || t.type === 'checkbox' || t.tagName === 'SELECT') return;
   put(k, 'n' in t.dataset ? num(t.value.replace(/,/g, '')) : t.value); change(k); side();
   const l = step === 'res' && $('ct-money'); // the running total beside the prices
-  if (l) { l.firstChild.textContent = moneyText() + ' '; l.classList.toggle('bad', w.left < 0); $('mrule').innerHTML = moneyRule(); }
+  if (l) { l.firstChild.textContent = moneyText() + ' '; l.classList.toggle('bad', w.left < 0); speak(moneyText()); $('mrule').innerHTML = moneyRule(); }
 });
 document.addEventListener('change', e => {
   const t = e.target; if (!b) return; const d = t.dataset;
@@ -549,36 +597,42 @@ document.addEventListener('change', e => {
   if (d.k && 're' in d) { put(d.k, t.type === 'checkbox' ? t.checked : 'n' in d ? num(t.value) : t.value); redo(); }
 });
 document.addEventListener('toggle', e => { const d = e.target.dataset?.d; if (!d || spq) return; const had = opened.has(d); e.target.open ? opened.add(d) : opened.delete(d); if (d === 'face' && e.target.open && !had) paint(); }, true);
-document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !b) return; if (!$('tip').hidden) return tip(); if (box) { const k = box; box = ''; paint(); return $('ct-' + k)?.focus(); } if (leaf) { leaf = 0; return side(); } if (drawer) { drawer = false; side(); $('sel').focus(); } });
+document.addEventListener('keydown', e => {
+  if (!b) return;
+  // An explained word can hold page numbers. Tab goes from the word into them, and back.
+  if (e.key === 'Tab' && word && !$('tip').hidden) { const l = [...$('tip').querySelectorAll('button')], i = l.indexOf(document.activeElement), to = document.activeElement === word && !e.shiftKey ? l[0] : i < 0 ? null : l[i + (e.shiftKey ? -1 : 1)] || word; if (to) { e.preventDefault(); to.focus(); if (to === word && !e.shiftKey) tip(); } return; }
+  if (e.key !== 'Escape' || !(word || box || leaf || drawer)) return; e.preventDefault();
+  if (word) { const t = word; tip(); return t.isConnected && t.focus(); } if (box) { const k = box; box = ''; paint(); return $('ct-' + k)?.focus(); } if (leaf) return shut(); drawer = false; side(); $('sel').focus();
+});
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!b) return;
-  if (e.target.closest('#book .btn')) return setTimeout(() => { leaf = 0; side(); }); // It moves to its own tab, and the room goes back to the step.
+  if (e.target.closest('#book .btn')) return setTimeout(shut); // It moves to its own tab, and the room goes back to the step.
   if (t?.dataset.wd) return tip(t); if (!e.target.closest('#tip')) tip();
   if (box && !e.target.closest('.pop') && !t?.dataset.ct) { box = ''; if (!t) return paint(); $('pop')?.remove(); }
   if (!t) return; const d = t.dataset;
   if (t.id === 'nm') return go('slots', 'f-name');
-  if (d.page) { leaf = +d.page; drawer = false; side(); $('book').querySelector('.sheet').scrollTo(0, 0); return; }
-  if (d.leaf) { leaf = d.leaf === '0' ? 0 : leaf + (d.leaf === '+' ? 1 : -1); side(); $('book').querySelector('.sheet')?.scrollTo(0, 0); return; }
+  if (d.page) { asked = t.closest('#tip') ? word : t; const was = leaf; leaf = +d.page; drawer = false; tip(); side(); if (!was) speak(`Rulebook page ${leaf} is open beside the step. Escape closes it.`); $('book').querySelector('.sheet').scrollTo(0, 0); return; }
+  if (d.leaf) { if (d.leaf === '0') return shut(); leaf += d.leaf === '+' ? 1 : -1; side(); if (t.disabled) $('book').querySelector('.sheet').focus(); $('book').querySelector('.sheet').scrollTo(0, 0); return; }
   if (d.zoom) { zoom = Math.max(1, Math.min(3, zoom + (d.zoom === '+' ? .5 : -.5))); $('book').dataset.at = ''; return leafs(); }
   if (t.id === 'sel' || 'sel' in d) { drawer = !drawer; if (drawer) leaf = 0; side(); if (!drawer) $('sel').focus(); return; }
   if (d.go) return go(d.go);
   if (d.to) { const [s, el] = d.to.split('|'); if (drawer && innerWidth <= 1000) drawer = false; if (/^f-(age|gender|height|weight|eyes|hair|religion)$/.test(el)) opened.add('looks'); return go(s, el); }
-  if ('later' in d) { note = null; return side(); }
+  if ('later' in d) { note = null; side(); return $('step').querySelector('h2').focus({preventScroll: true}); }
   if (d.ct) { box = box === d.ct ? '' : d.ct; paint(); const r = $('pop')?.getBoundingClientRect(); if (r && r.bottom > innerHeight) scrollBy(0, Math.min(r.bottom - innerHeight + 16, Math.max(0, r.top - 200))); return; }
-  if ('primer' in d) { primer = !primer; paint(true); return scrollTo(0, 0); }
+  if ('primer' in d) { primer = !primer; paint(true); $('step').querySelector('h2').focus(); return scrollTo(0, 0); }
   if ('guide' in d) { pref('guide', pref('guide') === 'off' ? 'on' : 'off'); return paint(); }
   if (d.open) { const was = t.getBoundingClientRect().top; item = item === d.open ? '' : d.open; paint(); const n = $('o-' + d.open)?.getBoundingClientRect().top; if (n !== undefined) scrollBy(0, n - was); return; }
   if (d.ask) { const [k, v] = d.ask.split('.'); b.ui[k] = b.ui[k] === v ? '' : v; keep(); return paint(); }
   if (d.cmp) { cmp = cmp.includes(d.cmp) ? cmp.filter(r => r !== d.cmp) : [...cmp, d.cmp].slice(0, 3); return paint(); }
   if (d.sm) { sm = d.sm; paint(); if ('jump' in d) $('means').scrollIntoView({block: 'start'}); return; }
-  if ('cmpgo' in d) { comparing = true; paint(); return scrollTo(0, 0); } if ('cmpback' in d) { comparing = false; return paint(); } if ('cmpoff' in d) { cmp = []; return paint(); }
+  if ('cmpgo' in d) { comparing = true; paint(); $('step').querySelector('[data-cmpback]')?.focus(); return scrollTo(0, 0); } if ('cmpback' in d) { comparing = false; paint(); return $('step').querySelector('[data-cmpgo]')?.focus(); } if ('cmpoff' in d) { cmp = []; return paint(); }
   if (d.qk) { qk = d.qk; qg = 'All'; item = ''; return paint(); } if (d.qg) { qg = d.qg; return paint(); }
   if (d.sps) { sps = d.sps; spu = -1; item = ''; return paint(); } if (d.spu) { spu = +d.spu; item = ''; return paint(); } if ('able' in d) { able = false; return paint(); }
   if (d.learn) { const [c, n, f] = d.learn.split('|'); b.spells.push({n, c, f: +f}); redo(); return toast(`${n} learned.`); }
   if (d.gc) { gc = d.gc; gg = ''; item = ''; return paint(); } if (d.gg) { gg = d.gg; return paint(); } if ('allgear' in d) { cheap = skilled = false; return paint(); }
   if (d.buy) { const x = b.gear.find(g => g.n === d.buy); if (x) x.q = num(x.q) + 1; else b.gear.push(ware(d.buy)); redo(); return toast(`${d.buy} added.`, 'Undo', undo); }
   if (d.ged) { ged = ged === +d.ged ? -1 : +d.ged; paint(); if (ged >= 0) $(`f-gear.${ged}.n`)?.focus(); return; }
-  if (d.group) { opened.add('g' + d.group); return paint(); }
+  if (d.group) { const more = SKILLS[d.group][1].find(s => !$('o-skill:' + s)); opened.add('g' + d.group); paint(); return $('o-skill:' + more)?.focus({preventScroll: true}); }
   if (d.bp) { b.bp = +d.bp; return redo(); }
   if (d.slot) { const [k, n] = d.slot.split('.'); b.slots[k] = +n; return redo(); }
   if (d.race) { b.race = d.race; return redo(); }

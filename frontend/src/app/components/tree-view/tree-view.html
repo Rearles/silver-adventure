@@ -9,7 +9,7 @@
   (wheel)="onWheel($event)"
 >
   @if (layout().nodes.length === 0) {
-    <p class="empty-state">
+    <p class="empty-state" role="status">
       @if (worldIsEmpty()) {
         @if (isGmView()) {
           No one in this world yet. Add your first person with the
@@ -69,10 +69,11 @@
             [style.left.px]="node.x"
             [style.top.px]="node.y"
             [style.width.px]="node.width"
-            [style.height.px]="node.height"
+            [style.min-height.px]="node.height"
           >
             <app-person-card
               [person]="node.person"
+              [ties]="ties().get(node.person.id) ?? ''"
               [tier]="node.tier"
               [mark]="news.markFor('person', node.person.id)"
               [gmView]="isGmView()"
@@ -97,7 +98,7 @@
   <button type="button" class="zoom-btn" [disabled]="isAtMinZoom()" (click)="zoomOut()" aria-label="Zoom out">
     −
   </button>
-  <span class="zoom-level">{{ zoomPercent() }}%</span>
+  <span class="zoom-level" role="status">{{ zoomPercent() }}%</span>
   <button type="button" class="zoom-btn" [disabled]="isAtMaxZoom()" (click)="zoomIn()" aria-label="Zoom in">
     +
   </button>

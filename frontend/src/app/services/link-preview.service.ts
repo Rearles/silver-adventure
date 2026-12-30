@@ -24,6 +24,8 @@ export class LinkPreviewService {
 
   readonly target = this._target.asReadonly();
   readonly anchorRect = this._anchorRect.asReadonly();
+  /** The link the card belongs to. */
+  readonly anchor = signal<HTMLElement | null>(null);
 
   private showTimer: ReturnType<typeof setTimeout> | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -36,6 +38,7 @@ export class LinkPreviewService {
     this.showTimer = setTimeout(() => {
       this._target.set(target);
       this._anchorRect.set(rect);
+      this.anchor.set(anchor);
     }, 120);
   }
 

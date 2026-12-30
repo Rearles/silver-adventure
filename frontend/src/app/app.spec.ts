@@ -272,6 +272,58 @@ describe('App', () => {
     expect(root.querySelector('button[title="Who sees this person"]')).toBeNull();
   });
 
+  it('puts the lines of the tree in words, and names only people the reader can see', async () => {
+    const fixture = await createApp();
+    const words = () => [...fixture.nativeElement.querySelectorAll('app-person-card .sr-only')].map((p) => p.textContent.trim());
+
+    expect(words()).toEqual(['Child of PersonA HouseC.', 'Child of PersonA HouseC.']);
+
+    // One child is hidden, and the other's parents are.
+    viewAsPlayer();
+    await settle(fixture);
+    expect(words()).toEqual([]);
+  });
+
+  it('says what is wrong in the person form, and goes to the first such field', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    document.body.append(root);
+
+    const add = [...root.querySelectorAll<HTMLButtonElement>('header button')].find((b) => b.textContent?.trim() === '+ Person')!;
+    add.focus();
+    add.click();
+    await settle(fixture);
+    expect(root.querySelector('dialog')!.contains(document.activeElement)).toBe(true);
+
+    root.querySelector<HTMLButtonElement>('.person-form [type="submit"]')!.click();
+    await settle(fixture);
+    const name = root.querySelector('#pf-name')!;
+    expect(document.activeElement).toBe(name);
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('#' + name.getAttribute('aria-describedby'))?.textContent).toContain('A name is required.');
+
+    // Escape
+    root.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await settle(fixture);
+    expect(root.querySelector('dialog')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(add));
+    root.remove();
+  });
+
+  it('folds the buttons into a menu that closes once one is pressed', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const menu = root.querySelector<HTMLButtonElement>('.menu-button')!;
+
+    menu.click();
+    await settle(fixture);
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    [...root.querySelectorAll<HTMLButtonElement>('#header-actions button')].find((b) => b.textContent?.trim() === 'Lore')!.click();
+    await settle(fixture);
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('dialog app-lore-library')).not.toBeNull();
+  });
+
   it('does not badge concealed parentage in Player View', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
@@ -306,7 +358,7 @@ describe('App', () => {
     // Nothing selected: nothing dimmed.
     expect(root.querySelectorAll('app-person-card.is-dimmed').length).toBe(0);
 
-    const coronation = [...root.querySelectorAll<HTMLButtonElement>('.event-main')].find(
+    const coronation = [...root.querySelectorAll<HTMLButtonElement>('.event .title')].find(
       (button) => button.textContent?.includes('Coronation of PersonA'),
     );
     coronation?.click();

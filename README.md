@@ -87,6 +87,15 @@ password again.
 `npm run build && node preview/build.mjs <folder>` makes a copy that runs the same
 Worker code inside the page, with test people.
 
+## For every reader
+
+The site follows WCAG 2.1 AA. When changing it:
+
+- Panels over the page are `<dialog appModal>`. That gives them Escape, a kept keyboard focus and the way back.
+- A message that appears goes inside an element with `role="status"` or `role="alert"` that is always there.
+- Words only screen readers get (`sr-only`, `sr` in the NPC Creator) must never name someone the reader can't see.
+- `sheet.js` writes an outline into the PDF. New text or fields go through its `text` and `field`, inside the part they belong to.
+
 ## Look
 
 Black silhouettes and old book type on parchment, with a locomotive green bar and brass trim. Colours and type are in

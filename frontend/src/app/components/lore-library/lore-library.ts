@@ -1,4 +1,6 @@
-import { Component, computed, effect, inject, output, signal } from '@angular/core';
+import { ElementRef, Injector, Component, computed, effect, inject, output, signal } from '@angular/core';
+import { focusFirstInvalid } from '../first-invalid';
+import { ResultCount } from '../result-count/result-count';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Eye, EyeOff, LucideAngularModule, Pencil, Plus, Trash2, X } from 'lucide-angular';
 import { LORE_DOC_TYPES, type LoreDoc, type LoreDocType } from '../../models/lore-doc';
@@ -36,7 +38,7 @@ const NEW_DOC = '__new__';
  */
 @Component({
   selector: 'app-lore-library',
-  imports: [ReactiveFormsModule, LucideAngularModule, PlayerVersions, VisibilityPicker, WikiText],
+  imports: [ResultCount, ReactiveFormsModule, LucideAngularModule, PlayerVersions, VisibilityPicker, WikiText],
   templateUrl: './lore-library.html',
   styleUrl: './lore-library.scss',
 })
@@ -56,6 +58,8 @@ export class LoreLibrary {
   readonly EyeOffIcon = EyeOff;
 
   readonly closed = output<void>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly isGmView = this.viewMode.isGmView;
   readonly docTypes = LORE_DOC_TYPES;
@@ -74,6 +78,8 @@ export class LoreLibrary {
       .filter((doc) => needle === '' || doc.title.toLowerCase().includes(needle))
       .sort((a, b) => a.title.localeCompare(b.title));
   });
+
+  readonly anyDocs = computed(() => this.loreData.displayLore().length > 0);
 
   readonly selectedDoc = computed<LoreDoc | undefined>(() => {
     const id = this.selectedId();
@@ -279,6 +285,7 @@ export class LoreLibrary {
   onSubmit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      focusFirstInvalid(this.host, this.injector);
       return;
     }
     const value = this.form.getRawValue();

@@ -127,12 +127,75 @@ textarea {
   outline-offset: 1px;
 }
 
+/* Paler than what is typed, and still easy to read on the fields. */
+::placeholder {
+  color: #6f6450;
+  opacity: 1;
+}
+
 textarea {
   resize: vertical;
   min-height: 68px;
 }
 
 /* Shared pieces */
+
+/* For screen readers alone. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Panels over the page. The browser puts them on top and keeps the keyboard inside. */
+dialog {
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+
+  &[open] {
+    display: flex;
+  }
+
+  &::backdrop {
+    background: rgb(0 0 0 / 55%);
+  }
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+.modal-panel {
+  width: min(640px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(88vh, 860px);
+}
+
+.drawer-panel {
+  width: min(420px, 100vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0 0 0 auto;
+  border-width: 0 0 0 1px;
+}
+
+@media (max-width: 760px), (max-height: 520px) {
+  .modal-panel {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+  }
+}
 
 .eyebrow {
   font-size: 15px;
@@ -255,6 +318,23 @@ lucide-icon,
 lucide-angular {
   display: inline-flex;
   align-items: center;
+}
+
+/* On a short or much enlarged screen a panel scrolls as one, title and buttons included. */
+@media (max-height: 520px) {
+  dialog[open] {
+    display: block;
+    overflow-y: auto;
+
+    :is(app-person-form, .person-form, .event-form, app-gm-dossier, .dossier, app-lore-library, .library) {
+      height: auto;
+    }
+
+    :is(.form-body, .dossier-body, .doc-list, .article, .edit-form, .body, .mentions, ul:not(.results)) {
+      flex: none;
+      overflow: visible;
+    }
+  }
 }
 
 /* Something this player hasn't looked at yet. */

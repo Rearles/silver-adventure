@@ -4,6 +4,8 @@
 
 .preview-card {
   position: fixed;
+  inset: auto;
+  margin: 0;
   z-index: 60;
   width: 320px;
   max-width: calc(100vw - 16px);
@@ -22,7 +24,7 @@
   margin-bottom: 2px;
 }
 
-h3 {
+p.name {
   margin: 0 0 6px;
   font-size: 18px;
   font-family: inherit;
