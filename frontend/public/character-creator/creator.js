@@ -128,7 +128,7 @@ async function route() {
   const [p = '', id = '', s = ''] = location.hash.slice(1).split('/'), was = [page, part]; $('links').classList.remove('on'); $('menu').setAttribute('aria-expanded', 'false'); $('steps').classList.remove('all'); $('toast').classList.remove('on'); $('toast').textContent = '';
   if (isGm && (!p || p === 'premise')) return location.replace(p ? 'gm/#premise' : 'gm/');
   if (p === 'c' || p === 'suggest') {
-    if (rec?.id !== id || !b || p === 'suggest' && mode !== 'suggest') { if (!await open(id, p)) return; }
+    if (rec?.id !== id || !b || p === 'suggest' && mode !== 'suggest') { if (!await openOne(id, p)) return; }
     if (part && VIEW[part] && was[0] === 'c' && s !== part && !locked()) { if (!b.ui.seen.includes(part)) { b.ui.seen.push(part); keep(); } }
     page = 'c'; const S = Object.hasOwn(VIEW, s) || ['sheet', 'play', 'changes'].includes(s) ? s : b.ui.last; revisited = b.ui.seen.includes(S);
     if (part !== S) { item = ''; comparing = []; qfind = sfind = spfind = gfind = qgroup = ''; allRaces = false; } part = S;
@@ -143,7 +143,7 @@ async function route() {
 }
 /* A saved character is let go of when a page about all of them opens. */
 async function letGo() { if (mode === 'gm' && !await leave()) return false; if (page === 'c' && !locked() && VIEW[part] && !b.ui.seen.includes(part)) { b.ui.seen.push(part); keep(); } if (dirty) await flush(); return true; }
-async function open(id, how) {
+async function openOne(id, how) {
   if (rec && dirty) await flush(); mode = '';
   const r = await store.call('characters/' + id); if (!r.ok) { page = 'list'; part = ''; rec = b = null; if (r.status === 403) { notOpen(); return false; } $('main').innerHTML = `<h2 tabindex="-1">${r.status === 404 ? 'This character isn’t here' : r.status === 401 ? 'Your sign-in has run out' : 'This could not be loaded'}</h2><p>${r.status === 404 ? 'It may have been deleted.' : r.status === 401 ? SIGNEDOUT() : 'Check your connection and try again.'}</p><div class="pick"><button type="button" data-goto="${isGm ? 'gm' : ''}">${isGm ? 'Back to player characters' : 'Your characters'}</button><button type="button" data-again>Try again</button></div>`; top_(); return false; }
   if (isGm) { const s = await store.call('characters'); await load('gm/rules.js', 'gm-rules'); R = rulesOf(s.settings, r.character.owner); mode = how === 'suggest' ? 'suggest' : 'gm'; if (mode === 'gm') { await store.act(id, 'hold'); clearInterval(hold); hold = setInterval(() => store.act(id, 'hold'), 60000); } }
@@ -174,7 +174,14 @@ async function edit(fn, {weigh, yes = 'Change it', keepIt = 'Keep it as it is', 
 }
 /* The numbers of this part, read out after a change. */
 function tellPoints() {
-  const t = {slots: () => `${w.bpUsed} of ${b.bp} Build Points spent.`, qual: () => w.net < 0 ? `${w.aHave} Attribute Points.` : `${w.have - w.exUsed} extra Flaw points left.`, attr: () => `${w.aHave - w.aUsed} Attribute Points left. Health ${w.health}.`, magic: () => `${w.mHave - w.mUsed} School Mastery Points and ${w.spHave - w.spUsed} Spell Points left.`, skill: () => `${w.sHave - w.sUsed} Active Skill Points, ${w.kHave - w.kUsed} Knowledge Skill Points and ${w.lHave - w.lUsed} Language Skill Points left.`, res: () => `${sc(w.left)} left.`}; if (Object.hasOwn(t, part) && typeof t[part] === 'function') say(t[part]());
+  switch (part) {
+    case 'slots': return say(`${w.bpUsed} of ${b.bp} Build Points spent.`);
+    case 'qual': return say(w.net < 0 ? `${w.aHave} Attribute Points.` : `${w.have - w.exUsed} extra Flaw points left.`);
+    case 'attr': return say(`${w.aHave - w.aUsed} Attribute Points left. Health ${w.health}.`);
+    case 'magic': return say(`${w.mHave - w.mUsed} School Mastery Points and ${w.spHave - w.spUsed} Spell Points left.`);
+    case 'skill': return say(`${w.sHave - w.sUsed} Active Skill Points, ${w.kHave - w.kUsed} Knowledge Skill Points and ${w.lHave - w.lUsed} Language Skill Points left.`);
+    case 'res': return say(`${sc(w.left)} left.`);
+  }
 }
 const setRace = r => c => { c.race = r; c.slots.race = RACES[r].slot; if (r !== 'Human') c.human.pick = ''; };
 const setSlot = (k, n) => c => {
