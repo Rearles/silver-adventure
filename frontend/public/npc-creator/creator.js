@@ -7,7 +7,7 @@ const STEPS = [['slots', 'Slots', 17], ['race', 'Race', 18], ['qual', 'Qualities
 const TAB = Object.fromEntries(STEPS.map(s => [s[0], s[1]]));
 let cast = new Map(), houses = [], id = null, b = null, w = null, step = 'slots', dirty = false, loaded = false, q = '', spq = '', opened = new Set(), timer = 0, busy = Promise.resolve();
 // What is showing: the one open entry, points box and drawer, the reminder, the primer, the races side by side, and the Assets and Flaws browser.
-let item = '', box = '', drawer = false, note = null, primer = false, cmp = [], comparing = false, qk = 'flaws', qg = 'All', qq = '', from = null;
+let item = '', box = '', drawer = false, note = null, primer = false, cmp = [], comparing = false, qk = 'flaws', qg = 'All', qq = '', from = null, leaf = 0, zoom = 1;
 
 /* ---- saving ---- */
 const state = t => $('state').textContent = t;
@@ -84,8 +84,24 @@ function paintCast() {
   const order = [...groups].sort(([a], [c]) => (a === 'No house yet') - (c === 'No house yet') || a.localeCompare(c));
   $('cast').innerHTML = `<div class="top"><h2>Your NPCs</h2>${cast.size > 5 ? `<input id="q" type="search" placeholder="Find an NPC" aria-label="Find an NPC" value="${esc(q)}">` : ''}<button id="add"${loaded ? '' : ' disabled'}>Add from PDFs</button><button id="new" class="fill"${loaded ? '' : ' disabled'}>New NPC</button></div>` +
     (list.length ? order.map(([h, l]) => `<div><div class="grp"><span>${esc(h)}</span><i>${l.length} ${l.length === 1 ? 'NPC' : 'NPCs'}</i></div>${l.map(([i, x]) => `<div class="npc" data-id="${esc(i)}"><button data-do="open"><b>${esc(x.name || 'No name yet')}</b><small>${[x.race, x.title].filter(Boolean).map(esc).join(', ') || 'Just started'}</small></button><span class="soft">${where(x)}</span><button data-do="from" aria-expanded="${from === i}">Use as a start</button><button data-do="del">Delete</button></div>${from === i ? `<form id="startfrom" class="card"><h3>Start a new NPC from ${esc(x.name || 'this one')}</h3><p class="soft">Choose what to carry over.</p><div class="t2">${CARRY.map(([k, t, on]) => `<label class="chk"><input type="checkbox" name="${k}"${on ? ' checked' : ''}>${t}</label>`).join('')}</div><p class="soft">Name, title, looks, silhouette, contacts and notes always start blank.</p><div class="pick"><button class="fill">Start this NPC</button></div></form>` : ''}`).join('')}</div>`).join('')
-      : `<p class="soft">${!loaded ? 'Loading your NPCs…' : cast.size ? 'No NPC matches that.' : 'Nobody here yet. Start one, and each tab will tell you what to do. Your work saves as you go.'}</p>`);
+      : `<p class="soft">${!loaded ? 'Loading your NPCs…' : cast.size ? 'No NPC matches that.' : 'Nobody here yet. Start one, and each tab will tell you what to do. Your work saves as you go.'}</p>`) + (loaded ? bookCard() : '');
 }
+const bookCard = () => `<div class="card bk"><h3>Your rulebook</h3><p>${book.there ? 'Page numbers open your rulebook beside the step. The PDF is kept only in this browser.' : 'Choose your rulebook PDF once, and every page number opens that page beside the step. It is kept only in this browser, and never sent to this site.'}</p><div class="pick"><button data-book="pick">Choose ${book.there ? 'a different' : 'your rulebook'} PDF</button>${book.there ? '<button data-book="forget">Remove it from this browser</button>' : ''}</div></div>`;
+const again = () => { if (b) paint(); else paintCast(); };
+function pickBook() {
+  const f = Object.assign(document.createElement('input'), {type: 'file', accept: '.pdf,application/pdf'});
+  f.onchange = async () => {
+    if (!f.files[0]) return; toast('Reading your rulebook…');
+    try { const n = await book.keep(f.files[0]); again(); toast(n < 200 ? `Kept, but it has only ${many(n, 'page')}. Is it the core rulebook?` : 'Page numbers now open your rulebook.'); }
+    catch (e) { console.error(e); toast(e.message === 'load' ? 'The page viewer did not load. Check your connection and try again.' : e.name === 'QuotaExceededError' ? 'This browser has no room for the file.' : 'That PDF could not be opened.'); }
+  };
+  f.click();
+}
+document.addEventListener('click', e => {
+  const d = e.target.closest('button')?.dataset; if (!d) return;
+  if (d.book === 'pick') pickBook();
+  if (d.book === 'forget') book.forget().then(() => { leaf = 0; again(); toast('The rulebook was removed from this browser.'); }, () => toast('It could not be removed.'));
+});
 $('cast').oninput = e => { if (e.target.id === 'q') { q = e.target.value; const p = e.target.selectionStart; paintCast(); $('q')?.focus(); $('q')?.setSelectionRange(p, p); } };
 const newId = () => crypto.randomUUID();
 $('cast').onclick = e => {
@@ -140,8 +156,8 @@ function open(i, x, s, isNew) {
   fresh(); paint(true); size(); scrollTo(0, 0); if (isNew) keep(); else state('Saved');
 }
 function home() {
-  if (!b) return; seen(step); flush(); b = null; id = null; drawer = false; from = null; tip(); document.body.classList.remove('open');
-  $('cast').hidden = false; for (const k of ['steps', 'main', 'who', 'pdf', 'sel', 'undo', 'note', 'drawer']) $(k).hidden = true; $('trees').className = ''; state(''); paintCast(); size(); scrollTo(0, 0);
+  if (!b) return; seen(step); flush(); b = null; id = null; drawer = false; leaf = 0; from = null; tip(); document.body.classList.remove('open');
+  $('cast').hidden = false; for (const k of ['steps', 'main', 'who', 'pdf', 'sel', 'undo', 'note', 'drawer', 'book']) $(k).hidden = true; $('trees').className = ''; state(''); paintCast(); size(); scrollTo(0, 0);
 }
 $('home').onclick = home; $('undo').onclick = undo;
 
@@ -153,7 +169,8 @@ const put = (path, v) => { const k = path.split('.'), l = k.pop(); k.reduce((o, 
 const stepper = (key, label, shown, down, up) => `<div class="num"><button id="d-${key}" data-dn="${key}" aria-label="Lower ${esc(label)}"${down ? '' : ' disabled'}>−</button><output>${esc(shown)}</output><button id="u-${key}" data-up="${key}" aria-label="Raise ${esc(label)}"${up ? '' : ' disabled'}>+</button></div>`;
 const steps_ = n => n ? `${n > 0 ? '+' : '−'}${Math.abs(n)} ${Math.abs(n) === 1 ? 'step' : 'steps'}` : '';
 const many = (n, one, more = one + 's') => `${n} ${n === 1 ? one : more}`;
-const pg = p => `<span class="pg">p. ${esc(p)}</span>`;
+// A page of the rulebook. It opens beside the step once the GM has chosen their own PDF.
+const pg = p => book.there ? `<span class="pg">p. ${esc(p).replace(/\d+/g, n => `<button type="button" data-page="${n}" aria-label="Open rulebook page ${n}">${n}</button>`)}</span>` : `<span class="pg">p. ${esc(p)}</span>`;
 const lbl = t => `<span class="lbl">${t}</span>`;
 // A game word that explains itself when tapped.
 const wd = (k, t) => `<button type="button" class="wd" data-wd="${k}">${t}</button>`;
@@ -368,6 +385,7 @@ function gear() {
 function primerPage() {
   return `<div class="lead"><h2>How a character works</h2><button data-primer>Close</button></div><div id="body"><div class="t2">${PRIMER.map(([h, t, p]) => `<div class="card"><h3>${h}</h3><p>${t} ${pg(p)}</p></div>`).join('')}</div>
     <div class="card"><h3>One example</h3><table class="w"><tr><td>Race: Orc, 4 build points<td>Strength goes up 2 steps, free</tr><tr><td>Attributes slot 3<td>56 points to buy eight dice</tr><tr><td>Strength d8<td>Costs 8 points</tr><tr><td>With the Orc’s 2 steps<td>Strength is now d12</tr></table></div>
+    ${bookCard()}
     <div class="pick"><button class="fill" data-primer>Start with Slots</button></div></div>`;
 }
 
@@ -390,7 +408,20 @@ function side() {
   $('face').hidden = !b.silhouette; if (b.silhouette) { const u = `../silhouettes/${encodeURIComponent(b.silhouette)}.webp`; if ($('face').getAttribute('src') !== u) $('face').src = u; $('face').className = b.silhouetteFlipped ? 'turn' : ''; }
   $('note').hidden = !note; if (note) $('note').innerHTML = `<span>${lbl(TAB[note.step] + '.')} ${note.html}</span><button data-go="${note.step}">Go back to ${TAB[note.step]}</button><button data-later>Leave it for now</button>`;
   $('sel').setAttribute('aria-pressed', drawer); $('drawer').hidden = !drawer; document.body.classList.toggle('drawn', drawer); if (drawer) { const y = $('drawer').scrollTop; $('drawer').innerHTML = selections(); $('drawer').scrollTop = y; }
+  leafs();
 }
+/* The rulebook page beside the step. It is drawn again only when the page, size or room changes. */
+function leafs() {
+  const el = $('book'); el.hidden = !leaf; document.body.classList.toggle('read', !!leaf); if (!leaf) { el.innerHTML = ''; el.dataset.at = ''; return; }
+  if (el.dataset.at === `${leaf}`) return; el.dataset.at = leaf;
+  if (!el.firstChild) el.innerHTML = `<div class="hd2"><h2></h2><button data-leaf="0">Close</button></div><div class="sheet" tabindex="0"><canvas role="img"></canvas><p class="soft" role="status"></p></div><div class="turns"><button data-leaf="-"></button><span><button data-zoom="-" aria-label="Smaller">−</button><button data-zoom="+" aria-label="Larger">+</button></span><button data-leaf="+"></button></div><p class="soft">Kept only in this browser. <button class="link" data-book="pick">Choose a different PDF</button></p>`;
+  const [back, on] = el.querySelectorAll('.turns [data-leaf]'), c = el.querySelector('canvas'), say = el.querySelector('.sheet p'), room = el.querySelector('.sheet'), n = leaf;
+  el.querySelector('h2').textContent = `Your rulebook, p. ${n}`; back.textContent = `‹ p. ${n - 1}`; back.disabled = n < 2; on.textContent = `p. ${n + 1} ›`; c.setAttribute('aria-label', `Rulebook page ${n}`);
+  const [less, more] = el.querySelectorAll('[data-zoom]'); less.disabled = zoom <= 1; more.disabled = zoom >= 3;
+  const slow = setTimeout(() => { say.textContent = `Opening page ${n}…`; }, 250);
+  book.draw(c, n, Math.floor(room.clientWidth * zoom)).then(() => book.pages()).then(p => { clearTimeout(slow); if (leaf === n) { say.textContent = ''; on.disabled = n >= p; } }, e => { clearTimeout(slow); console.error(e); if (leaf === n) say.textContent = 'This page could not be opened. Choose the PDF again below.'; });
+}
+let wait = 0; addEventListener('resize', () => { if (!leaf) return; clearTimeout(wait); wait = setTimeout(() => { $('book').dataset.at = ''; leafs(); }, 200); });
 /* Only what has been filled in, grouped by tab. Tapping a line goes to it. */
 function selections() {
   const sk = SKILLS.flatMap(s => s[1]).filter(s => w.skills[s].base).sort((x, y) => w.skills[y].val - w.skills[x].val), was = blank(), group = (s, l) => l.length ? `<div><h3>${TAB[s]}</h3>${l.map(([t, v, el]) => `<button class="ln" data-to="${esc(s + '|' + (el || ''))}"><span>${esc(t)}</span><span>${esc(v)}</span></button>`).join('')}</div>` : '';
@@ -428,14 +459,17 @@ document.addEventListener('change', e => {
   if (d.k && 're' in d) { put(d.k, t.type === 'checkbox' ? t.checked : 'n' in d ? num(t.value) : t.value); redo(); }
 });
 document.addEventListener('toggle', e => { const d = e.target.dataset?.d; if (!d || spq) return; const had = opened.has(d); e.target.open ? opened.add(d) : opened.delete(d); if (d === 'face' && e.target.open && !had) paint(); }, true);
-document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !b) return; if (!$('tip').hidden) return tip(); if (box) { const k = box; box = ''; paint(); return $('ct-' + k)?.focus(); } if (drawer) { drawer = false; side(); $('sel').focus(); } });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !b) return; if (!$('tip').hidden) return tip(); if (box) { const k = box; box = ''; paint(); return $('ct-' + k)?.focus(); } if (leaf) { leaf = 0; return side(); } if (drawer) { drawer = false; side(); $('sel').focus(); } });
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!b) return;
   if (t?.dataset.wd) return tip(t); if (!e.target.closest('#tip')) tip();
   if (box && !e.target.closest('.pop') && !t?.dataset.ct) { box = ''; if (!t) return paint(); $('pop')?.remove(); }
   if (!t) return; const d = t.dataset;
   if (t.id === 'nm') return go('slots', 'f-name');
-  if (t.id === 'sel' || 'sel' in d) { drawer = !drawer; side(); if (!drawer) $('sel').focus(); return; }
+  if (d.page) { leaf = +d.page; drawer = false; side(); $('book').querySelector('.sheet').scrollTo(0, 0); return; }
+  if (d.leaf) { leaf = d.leaf === '0' ? 0 : leaf + (d.leaf === '+' ? 1 : -1); side(); $('book').querySelector('.sheet')?.scrollTo(0, 0); return; }
+  if (d.zoom) { zoom = Math.max(1, Math.min(3, zoom + (d.zoom === '+' ? .5 : -.5))); $('book').dataset.at = ''; return leafs(); }
+  if (t.id === 'sel' || 'sel' in d) { drawer = !drawer; if (drawer) leaf = 0; side(); if (!drawer) $('sel').focus(); return; }
   if (d.go) return go(d.go);
   if (d.to) { const [s, el] = d.to.split('|'); if (drawer && innerWidth <= 1000) drawer = false; if (/^f-(age|gender|height|weight|eyes|hair|religion)$/.test(el)) opened.add('looks'); return go(s, el); }
   if ('later' in d) { note = null; return side(); }
@@ -525,7 +559,7 @@ async function load() {
     if (!loaded) setTimeout(load, 5000);
   }
 }
-if (store.isGm()) { paintCast(); load(); }
+if (store.isGm()) { paintCast(); book.start().finally(load); }
 else { state(''); $('cast').innerHTML = '<h2>For the GM only</h2><p>Sign in as GM on the <a href="../">Family Trees page</a> first, then come back.</p>'; }
 size(); document.fonts?.ready.then(size);
 addEventListener('pagehide', flush);

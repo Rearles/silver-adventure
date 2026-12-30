@@ -43,7 +43,8 @@ npm run build          # production build
 - The **NPC Creator** (`frontend/public/npc-creator/`, plain scripts) builds NPCs by the game's
   rules, saves them as fillable PDFs and sends them to a family tree. Anyone can open its
   address, but it works only for the GM, and the NPCs are never sent to anyone else. Its
-  rules are numbers and short notes with page references, not the rulebook's text.
+  rules are numbers and short notes with page references, not the rulebook's text. The GM can
+  choose their own rulebook PDF there; it is kept in that browser only (`book.js`).
 - **Export** downloads everything as one file, and **Import** loads such a file as unsaved
   edits. A file with only some of the lists replaces only those.
 - Each person has a biography that everyone knows, plus an optional version for each
