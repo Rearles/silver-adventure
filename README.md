@@ -50,6 +50,9 @@ npm run build          # production build
   players read first, sees every character while it is being made, and approves it (`gm/`, sent only to
   the GM). A character reaches a family tree only if the GM adds it there. It shares `rules.js`,
   `spells.js`, `faces.js` and `sheet.js` with the NPC Creator. Players are sent only their own characters and limits.
+- **Choose for me** (`choose.js` works it out, `choose-ui.js` shows it) suggests numbers, spells and gear for one part
+  of a character, with a reason for each. It is off until the GM turns it on for a player under **Settings**, and other
+  players' pages never load it. It changes nothing until the player accepts, and never fills in names, looks or story.
 - **Export** downloads everything as one file, and **Import** loads such a file as unsaved
   edits. A file with only some of the lists replaces only those.
 - Each person has a biography that everyone knows, plus an optional version for each
