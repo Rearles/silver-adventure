@@ -36,6 +36,10 @@ header>.fill,header>.fill:hover,header>button[aria-pressed=true],header>button[a
 #steps i{font-style:normal;font-size:16px;margin-left:6px}#steps .dot i{font-size:12px;vertical-align:2px}#steps .w i{background:var(--panel);color:var(--bad);border:1px solid var(--bad);padding:0 7px}
 #bar,#note{padding:12px 28px;background:var(--panel);border-bottom:2px solid var(--bad)}
 #note{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;border-color:var(--ink)}#note span:first-child{flex:1 1 340px}#note .lbl{flex:none}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--strong);text-decoration:none}.btn:hover{background:var(--deep)}.ends{display:flex;flex-wrap:wrap;gap:8px}
+/* the rulebook in its own tab */
+.alone{height:100dvh;display:flex;flex-direction:column}#turn{background:var(--green);color:var(--pale);border-bottom:3px solid var(--brass);flex-wrap:wrap}#turn label{display:flex;gap:8px;align-items:center;color:inherit}#turn input{width:76px;color:var(--ink)}#turn :focus-visible{outline-color:var(--pale)}#in,#out{width:48px;padding:0;font-size:22px}#say{padding:20px 28px}.alone .sheet{flex:1;border:0;background:var(--deep)}.alone canvas{margin:0 auto}
+@media(max-width:480px){#turn{gap:6px;padding:8px 10px}#turn label{font-size:0;gap:0}#turn input{width:60px}#turn>button{padding:0 9px}#in,#out{width:42px}}
 /* list of NPCs */
 #cast{padding:clamp(24px,4vw,44px) 24px 80px;max-width:940px;margin:0 auto;display:grid;gap:26px}
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.top h2{margin-right:auto}.top input{flex:0 1 240px;width:auto}
