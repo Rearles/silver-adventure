@@ -2,12 +2,12 @@
 
 The working parts of the silver-adventure site, with its look, characters, family
 trees and story removed. It starts empty: every person, house, event and page is
-added by the GM. The styling is a plain placeholder until a visual direction is
-chosen.
+added by the GM.
 
 ```
 frontend/src/app/   Angular 21 app: family tree, timeline, pages, GM notes
 frontend/worker/    Cloudflare Worker: sign-in, saving, live updates
+frontend/preview/   A copy of the site that runs without hosting, for trying it
 tools/              Optional C# command line tool for spreadsheets (see tools/README.md)
 data/               Empty starting files for that tool; not published with the site
 ```
@@ -31,37 +31,40 @@ npm run build          # production build
 ## How it works
 
 - People, events and pages are stored as JSON in a Cloudflare R2 bucket and served
-  by the Worker. Saving pushes the change to every open browser.
-- `GM_PASSWORD` and `SESSION_SECRET` are Worker secrets, set with
-  `wrangler secret put`. They are never stored in this repository.
-- Without a valid GM sign-in, the Worker removes hidden people, events and pages,
-  and all GM notes, before anything is sent. The GM/Player switch in the page is a
-  convenience on top of that.
-- `frontend/wrangler.jsonc` uses its own site name and bucket, so deploying this
-  copy cannot overwrite the original site or read its saved world.
+  by the Worker. Saving tells every open browser to fetch its own version again.
+- Nothing about the world is sent without a sign-in. The GM signs in with the name
+  `GM`. Players sign in with the name and password the GM sets under **Player
+  logins**. Changing a password or removing a player ends their sessions at once.
+- Each person has a biography that everyone knows, plus an optional version for each
+  player that replaces it. The Worker removes every other player's version, hidden
+  people, events and pages, GM notes and tags before sending anything.
+- Players share the same tree: hiding a person or their parents applies to all.
+- **View as** shows the GM what one player sees.
+- Eight wrong passwords for a name lock it for ten minutes on that connection.
 
-## Not built yet: a separate view for each player
+This repository is public. Never commit passwords, or the campaign's people and
+biographies. They belong in the site itself.
 
-There is one GM password and one shared player view. Giving each player their own
-version needs:
+## Putting it online
 
-1. A sign-in for each player, with the player's identity in the signed session.
-   Today a session only records when it expires.
-2. Per-player biographies on each person, plus who can see which person. Today
-   there is one shared `notes` field and one known/hidden switch.
-3. `toPlayerPeople`, `toPlayerEvents` and `toPlayerLore` in
-   `frontend/src/app/models/projection.ts` taking the player as an input, and
-   nothing being sent to a visitor who has not signed in. Today a visitor without a
-   sign-in gets the shared player view.
-4. Live updates sent per player. Today `frontend/worker/world-room.ts` sends the
-   same payload to every open browser without checking who is connected.
-5. Limits on repeated wrong passwords. There are none today.
+It needs its own Cloudflare project, separate from the original site's.
 
-Every filter must run in the Worker. A player's browser must never receive another
-player's version, even hidden.
+1. Create an R2 bucket named `player-site-data`.
+2. Create a Worker named `player-site` from this branch, with root directory
+   `frontend`, build command `npm run build` and deploy command `npx wrangler deploy`.
+3. Under the Worker's settings, add two secrets: `GM_PASSWORD`, and `SESSION_SECRET`
+   set to a long random text. No one can sign in until both are set.
+4. Sign in as `GM` and set each player's password under **Player logins**.
 
-## Styling
+Changing `SESSION_SECRET` later signs everyone out and means setting every player's
+password again.
 
-Colours are in `:root` in `frontend/src/styles.scss`, house colours in
-`frontend/src/app/models/house-colors.ts`. The small button icons are from
-[Lucide](https://lucide.dev), an open source icon set.
+## Trying it without hosting
+
+`npm run build && node preview/build.mjs <folder>` makes a copy that runs the same
+Worker code inside the page, with test people.
+
+## Look
+
+Black silhouettes and old book type on cream paper. Colours and type are in
+`frontend/src/styles.scss`. Sources and licences are in [CREDITS.md](CREDITS.md).

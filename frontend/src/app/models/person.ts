@@ -49,7 +49,15 @@ export interface Person {
   silhouette?: string;
   /** Mirrors the portrait, so a couple can face each other. */
   silhouetteFlipped?: boolean;
+  /** What everyone knows. A player without a version of their own sees this. */
   notes?: string;
+  /**
+   * Each player's own version of the biography, by player id. It replaces `notes`
+   * for that player. Players must never receive this field: it shows whose versions
+   * differ, and how.
+   */
+  bios?: Record<string, string>;
+  /** GM-only labels. */
   tags?: string[];
   generation: number;
   visibility: Visibility;
@@ -68,7 +76,7 @@ export interface Person {
  * `PlayerPerson` to a player-facing surface cannot leak GM prep even by
  * accident — the property does not exist on the type.
  */
-export type PlayerPerson = Omit<Person, 'gmNotes'>;
+export type PlayerPerson = Omit<Person, 'gmNotes' | 'bios' | 'tags'>;
 
 /**
  * The minimum shape the tree layout, overlap filter, and person card need.

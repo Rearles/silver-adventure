@@ -38,11 +38,6 @@
   }
 }
 
-/* An empty engraved frame, for anyone without a silhouette. */
-.no-portrait {
-  mix-blend-mode: multiply;
-}
-
 .name {
   max-width: 100%;
   font-size: 20px;

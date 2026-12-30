@@ -128,7 +128,8 @@
 }
 
 .visibility,
-.silhouettes {
+.silhouettes,
+.biography {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -203,4 +204,10 @@
   &:has(:focus-visible) {
     outline: 2px solid var(--accent);
   }
+}
+
+.hint {
+  margin: 0;
+  font-size: 15px;
+  font-style: italic;
 }

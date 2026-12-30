@@ -57,9 +57,25 @@ describe('toPlayerPeople', () => {
     const projected = toPlayerPeople([
       person({ id: 'p1' }),
       person({ id: 'p2', visibility: 'hidden' }),
-    ]);
+    ], null);
 
     expect(projected.map((p) => p.id)).toEqual(['p1']);
+  });
+
+  it('gives each player only their own biography', () => {
+    const pool = [
+      person({ id: 'p1', notes: 'COMMON', bios: { a: 'FOR-A', b: 'FOR-B', c: '  ' }, tags: ['TAG'] }),
+    ];
+    const seenBy = (playerId: string | null) => JSON.stringify(toPlayerPeople(pool, playerId));
+
+    expect(toPlayerPeople(pool, 'a')[0].notes).toBe('FOR-A');
+    expect(seenBy('a')).not.toMatch(/FOR-B|COMMON|bios|TAG/);
+    expect(toPlayerPeople(pool, 'b')[0].notes).toBe('FOR-B');
+    // Blank, missing, or no player: what everyone knows, and no hint that versions differ.
+    for (const id of ['c', 'd', 'constructor', null]) {
+      expect(toPlayerPeople(pool, id)[0].notes).toBe('COMMON');
+      expect(seenBy(id)).not.toMatch(/FOR-|bios/);
+    }
   });
 
   it('strips gmNotes from every survivor, including fully known people', () => {
@@ -70,7 +86,7 @@ describe('toPlayerPeople', () => {
         hideParentage: false,
         gmNotes: { secrets: 'the king is not the father' },
       }),
-    ]);
+    ], null);
 
     expect(projected).toHaveLength(1);
     // Structural absence, not a blanked value.
@@ -92,7 +108,7 @@ describe('toPlayerPeople', () => {
           secrets: 'UNIQUE_SECRET_TOKEN',
         },
       }),
-    ]);
+    ], null);
 
     const serialised = JSON.stringify(projected);
     for (const token of [
@@ -113,7 +129,7 @@ describe('toPlayerPeople', () => {
     const projected = toPlayerPeople([
       person({ id: 'parent' }),
       person({ id: 'child', parentIds: ['parent'], hideParentage: true, generation: 1 }),
-    ]);
+    ], null);
 
     const child = projected.find((p) => p.id === 'child');
     expect(child).toBeDefined();
@@ -125,7 +141,7 @@ describe('toPlayerPeople', () => {
       person({ id: 'parent' }),
       person({ id: 'child', parentIds: ['parent'], hideParentage: true, generation: 1 }),
       person({ id: 'ordinary', parentIds: ['parent'], generation: 1 }),
-    ]);
+    ], null);
 
     // Nothing in the player payload distinguishes the concealed child from a
     // person who genuinely has no recorded parents.
@@ -141,7 +157,7 @@ describe('toPlayerPeople', () => {
       person({ id: 'secretParent', visibility: 'hidden' }),
       person({ id: 'knownParent' }),
       person({ id: 'child', parentIds: ['secretParent', 'knownParent'], generation: 1 }),
-    ]);
+    ], null);
 
     const child = projected.find((p) => p.id === 'child');
     expect(child?.parentIds).toEqual(['knownParent']);
@@ -152,7 +168,7 @@ describe('toPlayerPeople', () => {
     const projected = toPlayerPeople([
       person({ id: 'p1', spouseIds: ['secretSpouse'] }),
       person({ id: 'secretSpouse', visibility: 'hidden', spouseIds: ['p1'] }),
-    ]);
+    ], null);
 
     expect(projected).toHaveLength(1);
     expect(projected[0].spouseIds).toEqual([]);
@@ -161,7 +177,7 @@ describe('toPlayerPeople', () => {
   it('leaves an ordinary known person otherwise untouched', () => {
     const projected = toPlayerPeople([
       person({ id: 'p1', title: 'Queen', birthYear: 1455, successionOrder: 1 }),
-    ]);
+    ], null);
 
     expect(projected[0]).toMatchObject({
       id: 'p1',
@@ -344,7 +360,7 @@ describe('applyOverlapFilter', () => {
         hideParentage: true,
         generation: 1,
       }),
-    ]);
+    ], null);
     const filtered = applyOverlapFilter(projected, { nations: [], houses: ['HouseC'] });
 
     expect(filtered.map((entry) => entry.person.id)).toEqual(['king']);

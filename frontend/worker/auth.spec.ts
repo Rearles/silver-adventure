@@ -1,54 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { checkPassword, issueSessionToken, verifySessionToken } from './auth';
+import {
+  checkGmPassword,
+  checkPlayerPassword,
+  hashPassword,
+  issueSessionToken,
+  readSessionToken,
+} from './auth';
 
-/**
- * auth.ts uses only standard Web Crypto (no `cloudflare:workers` import), so
- * unlike index.ts/world-room.ts it runs directly in plain Node — no Workers
- * runtime/Miniflare needed. The rest of the Worker (routing, R2, the DO's
- * WebSocket relay) is verified by integration-testing the real deployed
- * Worker instead (see the plan's Notes for why: the Workers runtime binary
- * refuses to start on this repo's original dev machine).
- */
+const env = { GM_PASSWORD: 'gm-password', SESSION_SECRET: 'signing-key' };
 
-const env = { GM_PASSWORD: 'correct-horse-battery-staple', SESSION_SECRET: 'top-secret-signing-key' };
-
-describe('checkPassword', () => {
-  it('accepts the correct password', async () => {
-    expect(await checkPassword('correct-horse-battery-staple', env)).toBe(true);
+describe('passwords', () => {
+  it('accepts only the right GM password', async () => {
+    expect(await checkGmPassword('gm-password', env)).toBe(true);
+    expect(await checkGmPassword('nope', env)).toBe(false);
+    expect(await checkGmPassword('', env)).toBe(false);
+    expect(await checkGmPassword('', { ...env, GM_PASSWORD: '' })).toBe(false);
   });
 
-  it('rejects a wrong password', async () => {
-    expect(await checkPassword('nope', env)).toBe(false);
-  });
-
-  it('rejects an empty password', async () => {
-    expect(await checkPassword('', env)).toBe(false);
+  it('accepts only the right player password, and stores nothing readable', async () => {
+    const stored = { salt: 's', hash: await hashPassword('player-password', 's', env) };
+    expect(stored.hash).not.toContain('player-password');
+    expect(await checkPlayerPassword('player-password', stored, env)).toBe(true);
+    expect(await checkPlayerPassword('other', stored, env)).toBe(false);
   });
 });
 
-describe('issueSessionToken / verifySessionToken', () => {
-  it('issues a token in payload.signature form', async () => {
-    const token = await issueSessionToken(env);
-    expect(token).toMatch(/^[\w-]+\.[\w-]+$/);
+describe('session tokens', () => {
+  it('reads back who a token was issued to', async () => {
+    const token = await issueSessionToken('someone', 'v1', env);
+    expect(await readSessionToken(token, env)).toMatchObject({ sub: 'someone', version: 'v1' });
   });
 
-  it('verifies a token it just issued', async () => {
-    const token = await issueSessionToken(env);
-    expect(await verifySessionToken(token, env)).toBe(true);
-  });
-
-  it('rejects a tampered token', async () => {
-    const token = await issueSessionToken(env);
-    expect(await verifySessionToken(`${token}x`, env)).toBe(false);
-  });
-
-  it('rejects a token signed with a different secret', async () => {
-    const token = await issueSessionToken(env);
-    expect(await verifySessionToken(token, { ...env, SESSION_SECRET: 'a-different-secret' })).toBe(false);
-  });
-
-  it('rejects garbage input', async () => {
-    expect(await verifySessionToken('not-a-token', env)).toBe(false);
-    expect(await verifySessionToken('', env)).toBe(false);
+  it('rejects changed, foreign and garbage tokens', async () => {
+    const token = await issueSessionToken('someone', 'v1', env);
+    const forged = btoa(JSON.stringify({ sub: 'gm', version: 'v1', exp: 9999999999 }));
+    expect(await readSessionToken(`${forged}.${token.split('.')[1]}`, env)).toBeNull();
+    expect(await readSessionToken(token, { ...env, SESSION_SECRET: 'other' })).toBeNull();
+    for (const garbage of ['', 'x', 'x.y', '..']) expect(await readSessionToken(garbage, env)).toBeNull();
   });
 });

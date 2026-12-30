@@ -173,7 +173,7 @@ export class TreeView {
       startScrollTop: host.scrollTop,
       moved: false,
     };
-    host.setPointerCapture(event.pointerId);
+    this.suppressNextSelect = false;
   }
 
   /** Below the drag threshold this is a no-op, so a plain click still reaches `onSelect` untouched. */
@@ -186,7 +186,11 @@ export class TreeView {
     const dy = event.clientY - drag.startY;
     if (!drag.moved && Math.hypot(dx, dy) < TreeView.DRAG_THRESHOLD) return;
 
-    drag.moved = true;
+    if (!drag.moved) {
+      drag.moved = true;
+      // Only now: capturing on press would send a plain click to the scroller, not the card.
+      host.setPointerCapture(event.pointerId);
+    }
     this._isDragging.set(true);
     host.scrollLeft = drag.startScrollLeft - dx;
     host.scrollTop = drag.startScrollTop - dy;
@@ -198,7 +202,7 @@ export class TreeView {
     if (drag === null || event.pointerId !== drag.pointerId) return;
 
     if (drag.moved) this.suppressNextSelect = true;
-    this.scroller()?.nativeElement.releasePointerCapture(event.pointerId);
+    if (drag.moved) this.scroller()?.nativeElement.releasePointerCapture(event.pointerId);
     this.dragState = null;
     this._isDragging.set(false);
   }

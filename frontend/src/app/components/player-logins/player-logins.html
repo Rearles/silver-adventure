@@ -1,0 +1,43 @@
+<header>
+  <h2>Player logins</h2>
+  <button type="button" class="btn btn-sm" (click)="closed.emit()">Close</button>
+</header>
+<div class="body">
+  <p>
+    Each player signs in with this name and the password you set here. Setting a new password signs
+    them out everywhere. Your own login is the name GM.
+  </p>
+  @for (player of players(); track player.id) {
+    <form (submit)="onSave($event, player.id, name, password)">
+      <div class="field">
+        <label [for]="'pl-name-' + player.id">Name</label>
+        <input [id]="'pl-name-' + player.id" #name [value]="player.name" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label [for]="'pl-password-' + player.id">
+          {{ player.hasPassword ? 'New password' : 'No password yet' }}
+        </label>
+        <input [id]="'pl-password-' + player.id" #password type="text" autocomplete="off" />
+      </div>
+      <button type="submit" class="btn">Save</button>
+      <button type="button" class="btn btn-danger" (click)="onRemove(player.id)">
+        {{ removing() === player.id ? 'Really remove?' : 'Remove' }}
+      </button>
+    </form>
+  }
+  <h3>Add a player</h3>
+  <form (submit)="onSave($event, null, newName, newPassword)">
+    <div class="field">
+      <label for="pl-new-name">Name</label>
+      <input id="pl-new-name" #newName autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="pl-new-password">Password</label>
+      <input id="pl-new-password" #newPassword type="text" autocomplete="off" />
+    </div>
+    <button type="submit" class="btn">Add</button>
+  </form>
+</div>
+@if (message(); as text) {
+  <p class="message" role="status">{{ text }}</p>
+}

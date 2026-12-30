@@ -10,13 +10,13 @@ import type { FilteredPerson, FilterTier } from './projection';
 
 /** Wide enough for a silhouette with a two-line name beneath it. */
 export const CARD_WIDTH = 160;
-/** Portrait, name, title, house and one note. */
-export const CARD_HEIGHT = 250;
+/** Portrait, name, title and house. A longer card runs on into the row gap. */
+export const CARD_HEIGHT = 215;
 /** Gap between two spouses inside one marriage cluster. */
 export const SPOUSE_GAP = 28;
 /** Gap between neighbouring clusters in the same generation. */
 export const UNIT_GAP = 44;
-export const ROW_HEIGHT = 320;
+export const ROW_HEIGHT = 290;
 export const PADDING = 40;
 
 export interface TreeNode<T extends PersonLike> {

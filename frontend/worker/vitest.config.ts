@@ -5,6 +5,11 @@ import { defineConfig } from 'vitest/config';
 // to, so it needs its own run (npm run test:worker). Plain Node environment
 // — no jsdom, no Angular TestBed, none of it applies to a Worker script.
 export default defineConfig({
+  resolve: {
+    alias: {
+      'cloudflare:workers': './testing/cloudflare-workers.ts',
+    },
+  },
   test: {
     // No explicit `root`: Vitest defaults it to this config file's own
     // directory, which is exactly worker/ — no __dirname needed (this file

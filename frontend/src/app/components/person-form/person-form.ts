@@ -8,6 +8,7 @@ import {
 } from '@angular/forms';
 import type { Person, Visibility } from '../../models/person';
 import { SILHOUETTES, silhouetteUrl } from '../../models/silhouettes';
+import { PlayersService } from '../../services/players.service';
 import { TreeDataService } from '../../services/tree-data.service';
 import { DatePicker, type DatePartsValue } from '../date-picker/date-picker';
 
@@ -81,6 +82,10 @@ export class PersonForm {
     { validators: chronologyValidator },
   );
 
+  readonly players = inject(PlayersService).players;
+  /** Each player's version while the form is open, by player id. */
+  readonly bios = signal<Record<string, string | undefined>>({});
+
   readonly silhouettes = SILHOUETTES;
   readonly silhouetteUrl = silhouetteUrl;
 
@@ -147,6 +152,7 @@ export class PersonForm {
         visibility: person.visibility,
         hideParentage: person.hideParentage,
       });
+      this.bios.set({ ...person.bios });
       this.parentIds.set([...person.parentIds]);
       this.spouseIds.set([...person.spouseIds]);
       this.parentSearch.set('');
@@ -176,10 +182,15 @@ export class PersonForm {
       visibility: 'known',
       hideParentage: false,
     });
+    this.bios.set({});
     this.parentIds.set([]);
     this.spouseIds.set([]);
     this.parentSearch.set('');
     this.spouseSearch.set('');
+  }
+
+  setBio(playerId: string, text: string): void {
+    this.bios.update((bios) => ({ ...bios, [playerId]: text }));
   }
 
   nameFor(id: string): string {
@@ -250,6 +261,10 @@ export class PersonForm {
     const trimmedNotes = value.notes.trim();
     draft.notes = trimmedNotes !== '' ? trimmedNotes : undefined;
 
+    const bios = Object.entries(this.bios())
+      .map(([playerId, text]) => [playerId, (text ?? '').trim()])
+      .filter(([, text]) => text !== '');
+    draft.bios = bios.length > 0 ? Object.fromEntries(bios) : undefined;
     // Same reason: picking "None" has to clear an earlier choice.
     draft.silhouette = value.silhouette !== '' ? value.silhouette : undefined;
     draft.silhouetteFlipped = value.silhouette !== '' && value.silhouetteFlipped ? true : undefined;

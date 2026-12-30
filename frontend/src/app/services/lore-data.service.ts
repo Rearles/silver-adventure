@@ -63,7 +63,8 @@ export class LoreDataService {
     this._error.set(null);
     this._world.set(world);
 
-    const draft = discardLocalEdits ? null : this.readDraft(world);
+    // Drafts hold GM data, so a player signing in on the same browser must not load one.
+    const draft = discardLocalEdits || !this.session.isGm() ? null : this.readDraft(world);
     if (draft !== null) {
       this._lore.set(draft);
       this._dirty.set(true);
@@ -72,20 +73,23 @@ export class LoreDataService {
       return;
     }
 
+    // If someone else signs in while this is loading, the answer is not for them.
+    const token = this.session.token();
     try {
       const response = await fetch(`/api/world/${encodeURIComponent(world)}/lore`, {
         cache: 'no-store',
         headers: this.authHeaders(),
       });
+      if (this.session.token() !== token) return;
       if (response.status === 401) {
-        // The held session expired. Drop it and load what a visitor may see.
         this.session.clear();
-        return await this.load(world, discardLocalEdits);
+        return;
       }
       if (!response.ok) {
         throw new Error(`/api/world/${world}/lore responded ${response.status}`);
       }
       const parsed = (await response.json()) as WorldLoreFile;
+      if (this.session.token() !== token) return;
       if (!Array.isArray(parsed.lore)) {
         throw new Error(`/api/world/${world}/lore has no "lore" array`);
       }
@@ -95,7 +99,7 @@ export class LoreDataService {
     } catch (cause) {
       this._error.set(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      this._loading.set(false);
+      if (this.session.token() === token) this._loading.set(false);
     }
 
     this.connectLive(world);
@@ -145,37 +149,48 @@ export class LoreDataService {
     this.reconnectTimer = setTimeout(() => this.connectLive(world), delayMs);
   }
 
+  /** The message only says what was saved. Each browser fetches the version it may see. */
   private applyLivePush(raw: string, world: string): void {
-    if (this.session.isAuthenticated()) {
-      void this.refetchAuthenticated(world);
-      return;
-    }
-    try {
-      const message = JSON.parse(raw) as { kind?: string; payload?: string };
-      if (message.kind !== 'lore' || typeof message.payload !== 'string') return; // 'people'/'events' are the other services' concern
-      const parsed = JSON.parse(message.payload) as WorldLoreFile;
-      if (!Array.isArray(parsed.lore)) return;
-      this._lore.set(parsed.lore);
-      this._dirty.set(false);
-    } catch {
-      // Not worth a hard error — the next successful push, or a manual reload, corrects the view.
-    }
+    if (this.session.isGm() && (this._dirty() || !raw.includes('"lore"'))) return;
+    void this.refetch(world);
   }
 
-  private async refetchAuthenticated(world: string): Promise<void> {
+  private async refetch(world: string): Promise<void> {
+    // If someone else signs in while this is loading, the answer is not for them.
+    const token = this.session.token();
     try {
       const response = await fetch(`/api/world/${encodeURIComponent(world)}/lore`, {
         cache: 'no-store',
         headers: this.authHeaders(),
       });
+      if (this.session.token() !== token) return;
+      if (response.status === 401) this.session.clear();
       if (!response.ok) return;
-      const parsed = (await response.json()) as WorldLoreFile;
-      if (!Array.isArray(parsed.lore)) return;
-      this._lore.set(parsed.lore);
-      this._dirty.set(false);
+      const list = ((await response.json()) as Partial<WorldLoreFile>).lore;
+      // An edit made while this was loading wins.
+      if (Array.isArray(list) && !this._dirty() && this.session.token() === token) this._lore.set(list);
     } catch {
-      // Same philosophy as the parse failure above.
+      // The next save or reload catches up.
     }
+  }
+
+  /** Call after `saved` reached the server. Edits made since then stay unsaved. */
+  markSaved(saved: string): void {
+    if (this.serialize() !== saved) return;
+    this._dirty.set(false);
+    this.clearDraft(this._world());
+  }
+
+  /** Empties everything on sign-out. An unsaved GM draft stays in this browser. */
+  reset(): void {
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close();
+    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
+    this._lore.set([]);
+    this._dirty.set(false);
+    this._error.set(null);
+    this._loading.set(false);
   }
 
   serialize(): string {

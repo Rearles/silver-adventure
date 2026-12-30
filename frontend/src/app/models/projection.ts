@@ -9,19 +9,22 @@ import type { WorldFilter } from './world';
  * way to build player-facing data.
  */
 
-/** Drops `gmNotes` by structural omission rather than blanking it. */
-function stripGmNotes(person: Person): PlayerPerson {
-  const { gmNotes, ...playerFacing } = person;
+/** Drops the GM-only fields and settles which biography this player reads. */
+function forPlayer(person: Person, playerId: string | null): PlayerPerson {
+  const { gmNotes, bios, tags, ...shared } = person;
   void gmNotes;
-  return playerFacing;
+  void tags;
+  const own = playerId !== null && bios !== undefined && Object.hasOwn(bios, playerId) ? bios[playerId] : '';
+  return own.trim() === '' ? shared : { ...shared, notes: own };
 }
 
 /**
- * Projects the GM's full people pool down to what players may see.
+ * Projects the GM's full people pool down to what one player may see. With no
+ * player id, everyone reads the shared biography.
  *
  * Three things happen, in order:
  *  1. `visibility: 'hidden'` people are removed outright.
- *  2. `gmNotes` is stripped from every survivor — unconditionally, including
+ *  2. `gmNotes`, `tags` and every biography but the player's own are stripped from every survivor — unconditionally, including
  *     from fully `known` people.
  *  3. Relationship ids are re-pointed at survivors only. A person with
  *     `hideParentage` loses `parentIds` entirely, and any id referring to a
@@ -32,12 +35,15 @@ function stripGmNotes(person: Person): PlayerPerson {
  *     them precisely whose parentage is being concealed, which is the very thing
  *     the flag exists to hide.
  */
-export function toPlayerPeople(people: readonly Person[]): PlayerPerson[] {
+export function toPlayerPeople(
+  people: readonly Person[],
+  playerId: string | null,
+): PlayerPerson[] {
   const visible = people.filter((person) => person.visibility === 'known');
   const visibleIds = new Set(visible.map((person) => person.id));
 
   return visible.map((person) => {
-    const playerFacing = stripGmNotes(person);
+    const playerFacing = forPlayer(person, playerId);
     return {
       ...playerFacing,
       parentIds: person.hideParentage

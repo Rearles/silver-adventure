@@ -25,15 +25,15 @@ export type ViewMode = 'gm' | 'player';
 export class ViewModeService {
   private readonly session = inject(SessionService);
 
-  // Defaults to 'player': a freshly-opened link (the one handed to players)
-  // must land read-only, with no edit affordances or GM dossier instantiated,
-  // before anyone has touched the toggle. The GM flips to 'gm' explicitly
-  // each session when prepping.
-  private readonly _mode = signal<ViewMode>('player');
-  /** Current view mode. Change it through `setMode` / `toggleMode`. */
-  readonly mode = this._mode.asReadonly();
-  readonly isGmView = computed(() => this._mode() === 'gm');
-  readonly isPlayerPreview = computed(() => this._mode() === 'player');
+  private readonly _viewingAs = signal<string | null>(null);
+  /** The player whose view the GM is checking, or null for the GM's own view. */
+  readonly viewingAs = this._viewingAs.asReadonly();
+
+  readonly mode = computed<ViewMode>(() =>
+    this.session.isGm() && this._viewingAs() === null ? 'gm' : 'player',
+  );
+  readonly isGmView = computed(() => this.mode() === 'gm');
+  readonly isPlayerPreview = computed(() => this.mode() === 'player');
 
   private readonly _filter = signal<WorldFilter>(EMPTY_WORLD_FILTER);
   readonly filter = this._filter.asReadonly();
@@ -53,57 +53,13 @@ export class ViewModeService {
   readonly highlightedPersonIds = this._highlightedPersonIds.asReadonly();
 
   /**
-   * Switches view mode. Entering GM View requires a valid session — if none
-   * is held yet, this prompts for the GM password and calls `/api/auth`
-   * before switching; a wrong password, a cancelled prompt, or a network
-   * failure all leave the mode unchanged (stays in Player View). This is a
-   * UX gate, not the real security boundary: the Worker independently
-   * re-verifies the token on every write regardless (see auth.ts).
-   *
-   * Leaving GM View clears selection and highlights: they may point at people or
-   * events that do not exist in the player projection, and carrying a stale
-   * reference into Player View is exactly the kind of leak this app exists to
-   * prevent.
+   * Shows the GM what one player sees, or returns to the GM's view with null. Selection
+   * and filters are cleared: they may point at things the player can't see.
    */
-  async setMode(mode: ViewMode): Promise<void> {
-    if (this._mode() === mode) return;
-
-    if (mode === 'gm' && !this.session.isAuthenticated()) {
-      const granted = await this.requestGmAccess();
-      if (!granted) return;
-    }
-
-    this._mode.set(mode);
-    if (mode === 'player') {
-      this.clearSelection();
-    }
-  }
-
-  /** Prompts for the GM password and exchanges it for a session token via /api/auth. */
-  private async requestGmAccess(): Promise<boolean> {
-    const password = globalThis.prompt('GM password:');
-    if (password === null || password === '') return false;
-
-    try {
-      const response = await fetch('/api/auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-      if (!response.ok) return false;
-
-      const body = (await response.json()) as { token?: unknown };
-      if (typeof body.token !== 'string') return false;
-
-      this.session.setToken(body.token);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async toggleMode(): Promise<void> {
-    await this.setMode(this._mode() === 'gm' ? 'player' : 'gm');
+  viewAs(playerId: string | null): void {
+    this._viewingAs.set(playerId);
+    this.clearSelection();
+    this.clearFilter();
   }
 
   setFilter(filter: WorldFilter): void {

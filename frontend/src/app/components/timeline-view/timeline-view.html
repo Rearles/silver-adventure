@@ -1,4 +1,14 @@
 <section class="timeline">
+  @if (selectedPersonName(); as personName) {
+    <div class="person-filter">
+      <h2>{{ personName }}</h2>
+      @if (selectedPerson()?.notes; as notes) {
+        <app-wiki-text class="bio" [text]="notes" />
+      }
+      <button type="button" class="btn btn-sm" (click)="onClearPersonFilter()">Show all events</button>
+    </div>
+  }
+
   <header class="timeline-header">
     <div>
       <div class="eyebrow">Timeline</div>
@@ -41,16 +51,6 @@
       Clear
     </button>
   </div>
-
-  @if (selectedPersonName(); as personName) {
-    <div class="person-filter">
-      <h2>{{ personName }}</h2>
-      @if (selectedPerson()?.notes; as notes) {
-        <app-wiki-text class="bio" [text]="notes" />
-      }
-      <button type="button" class="btn btn-sm" (click)="onClearPersonFilter()">Show all events</button>
-    </div>
-  }
 
   @if (isGmView() && hiddenCount() > 0) {
     <p class="hidden-note">{{ hiddenCount() }} event(s) hidden from players</p>

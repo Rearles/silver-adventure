@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { SILHOUETTES, silhouetteUrl } from './models/silhouettes';
@@ -33,6 +33,8 @@ const worldPeople = {
       generation: 0,
       visibility: 'known',
       hideParentage: false,
+      notes: 'COMMON',
+      bios: { a: 'FOR-A' },
       gmNotes: { secrets: SECRET_TOKEN, motivations: SECRET_TOKEN },
     },
     {
@@ -92,7 +94,13 @@ function stubFetch(): void {
       const url = String(input);
       // Matches the live API paths (/api/world/:world and /api/world/:world/events),
       // not the old data/{world}[-events].json static files.
-      const body = url.endsWith('/events') ? worldEvents : worldPeople;
+      const body = url.endsWith('/events')
+        ? worldEvents
+        : url.endsWith('/lore')
+          ? { lore: [] }
+          : url === '/api/players'
+            ? { players: [] }
+            : worldPeople;
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -102,20 +110,17 @@ function stubFetch(): void {
 }
 
 async function createApp() {
+  TestBed.inject(SessionService).set({ token: 'good', role: 'gm', name: 'GM' });
   const fixture = TestBed.createComponent(App);
-  // These tests are written assuming a GM-View starting point (the app's own
-  // default is 'player', for a safe bare link — see ViewModeService). Force
-  // 'gm' here so the fixture's baseline matches what each test expects before
-  // any toggleMode() calls. Entering GM View now requires an authenticated
-  // session (see ViewModeService.setMode), so seed one directly rather than
-  // going through the real password-prompt/fetch('/api/auth') flow — this
-  // exercises the legitimate "already authenticated" path, not a backdoor.
-  TestBed.inject(SessionService).setToken('test-session-token');
-  await TestBed.inject(ViewModeService).setMode('gm');
-  await fixture.whenStable();
-  fixture.detectChanges();
-  await fixture.whenStable();
+  await settle(fixture);
   return fixture;
+}
+
+async function settle(fixture: ComponentFixture<App>): Promise<void> {
+  for (let i = 0; i < 3; i += 1) {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
 }
 
 /** Clicks the button whose title attribute matches, if present. */
@@ -126,12 +131,9 @@ function clickByTitle(root: HTMLElement, title: string): boolean {
   return true;
 }
 
-/** Clicks the single GM/Player mode toggle in the header. */
-function toggleMode(root: HTMLElement): boolean {
-  const button = root.querySelector<HTMLButtonElement>('button.mode-toggle');
-  if (button === null) return false;
-  button.click();
-  return true;
+/** Has the GM look at the trees as a player with no biography of their own. */
+function viewAsPlayer(): void {
+  TestBed.inject(ViewModeService).viewAs('someone');
 }
 
 describe('App', () => {
@@ -161,7 +163,7 @@ describe('App', () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(toggleMode(root)).toBe(true);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -178,7 +180,7 @@ describe('App', () => {
 
     expect(root.textContent).toContain(HIDDEN_EVENT);
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -212,7 +214,7 @@ describe('App', () => {
     fixture.detectChanges();
     expect(root.querySelector('app-gm-dossier')).not.toBeNull();
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -234,7 +236,7 @@ describe('App', () => {
 
     expect(root.querySelector('button[title="GM notes"]')).not.toBeNull();
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -250,7 +252,7 @@ describe('App', () => {
     // GM View marks PersonB's concealed parentage so the GM can see the state.
     expect(root.querySelectorAll('.note-parentage').length).toBe(1);
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -303,7 +305,7 @@ describe('App', () => {
     // PersonB has hideParentage, so GM View draws a dashed "rumoured" link.
     expect(root.querySelectorAll('path.link-rumoured').length).toBe(1);
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -312,51 +314,84 @@ describe('App', () => {
     expect(root.textContent).toContain('PersonB HouseA');
   });
 
-  /** A server that sends the full data only to a request with a valid token, as the Worker does. */
-  function stubServer(validToken: string) {
-    const server = vi.fn(async (input: unknown, init?: RequestInit) => {
-      const url = String(input);
-      const auth = new Headers(init?.headers).get('Authorization');
-      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-
-      if (url === '/api/auth') return json({ token: validToken });
-      if (auth !== null && auth !== `Bearer ${validToken}`) return json({ error: 'expired' }, 401);
-      if (init?.method === 'POST') return json({ ok: true });
-      if (url.endsWith('/events')) return json({ events: [] });
-      if (url.endsWith('/lore')) return json({ lore: [] });
-      const known = worldPeople.people.filter((person) => person.visibility === 'known');
-      return json({ people: auth === null ? known : worldPeople.people });
-    });
-    vi.stubGlobal('fetch', server);
-    vi.stubGlobal('prompt', () => 'password');
-    return server;
-  }
-
-  it('loads the full data on sign-in, so a save cannot erase hidden people', async () => {
-    const server = stubServer('good');
+  it('shows only the sign-in form, and loads nothing, before sign-in', async () => {
     const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
 
-    await fixture.componentInstance.onToggleMode();
-    await fixture.componentInstance.onSaveWorld();
-
-    const save = server.mock.calls.find(
-      ([url, init]) => url === '/api/world/world' && init?.method === 'POST',
-    );
-    expect(String(save?.[1]?.body)).toContain(HIDDEN_NAME);
-    expect(String(save?.[1]?.body)).toContain(SECRET_TOKEN);
+    expect(root.querySelector('app-login-page')).not.toBeNull();
+    expect(root.querySelector('app-tree-view')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('drops an expired session and asks for the password again', async () => {
-    stubServer('good');
-    TestBed.inject(SessionService).setToken('old');
+  it('gives a player no GM controls, and ignores a GM draft left in the browser', async () => {
+    localStorage.setItem('player-site:people:world', JSON.stringify({ people: [{ ...worldPeople.people[1], visibility: 'known' }] }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const kind = String(input).endsWith('/events') ? 'events' : String(input).endsWith('/lore') ? 'lore' : 'people';
+        return new Response(JSON.stringify({ [kind]: kind === 'people' ? [worldPeople.people[2]] : [] }));
+      }),
+    );
+    TestBed.inject(SessionService).set({ token: 'player', role: 'player', name: 'Test player' });
     const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    expect(TestBed.inject(SessionService).token()).toBeNull();
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
 
-    await fixture.componentInstance.onToggleMode();
-    fixture.detectChanges();
-    expect(TestBed.inject(SessionService).token()).toBe('good');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(HIDDEN_NAME);
+    expect(root.textContent).toContain('PersonB HouseA');
+    expect(root.textContent).not.toContain(HIDDEN_NAME);
+    expect(root.querySelector('.view-as')).toBeNull();
+    expect(root.querySelector('.gm-controls')).toBeNull();
+    expect(root.textContent).not.toMatch(/Save|Player logins|\+ Person/);
+  });
+
+  it("shows the GM each player's own biography when viewing as them", async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const biographyFor = async (playerId: string | null) => {
+      TestBed.inject(ViewModeService).viewAs(playerId);
+      TestBed.inject(ViewModeService).selectPerson('p1');
+      await settle(fixture);
+      return root.querySelector('.bio')?.textContent?.trim();
+    };
+
+    expect(await biographyFor(null)).toBe('COMMON');
+    expect(await biographyFor('a')).toBe('FOR-A');
+    expect(await biographyFor('b')).toBe('COMMON');
+  });
+
+  it('empties the page on sign-out', async () => {
+    const fixture = await createApp();
+    fixture.componentInstance.onSignOut();
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('app-login-page')).not.toBeNull();
+    expect(root.innerHTML).not.toContain('PersonA');
+    expect(localStorage.getItem('player-site:session')).toBeNull();
+  });
+
+  it('returns to the sign-in form when the session has expired', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"Sign in first."}', { status: 401 })));
+    const fixture = await createApp();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-login-page')).not.toBeNull();
+  });
+
+  it('refuses to save when the data did not load, so nothing is overwritten', async () => {
+    const server = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response('{}', { status: 500 }));
+    vi.stubGlobal('fetch', server);
+    const fixture = await createApp();
+    await fixture.componentInstance.onSaveWorld();
+    expect(server.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
+  it('saves hidden people, GM notes and every biography', async () => {
+    const fixture = await createApp();
+    await fixture.componentInstance.onSaveWorld();
+    const save = vi
+      .mocked(fetch)
+      .mock.calls.find(([url, init]) => url === '/api/world/world' && init?.method === 'POST');
+    expect(String(save?.[1]?.body)).toContain(HIDDEN_NAME);
+    expect(String(save?.[1]?.body)).toContain(SECRET_TOKEN);
   });
 });

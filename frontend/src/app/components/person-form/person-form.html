@@ -179,14 +179,31 @@
     </div>
 
     <div class="field">
-      <label for="pf-tags">Tags (comma separated)</label>
+      <label for="pf-tags">Tags, only you see these (comma separated)</label>
       <input id="pf-tags" formControlName="tags" />
     </div>
 
-    <div class="field">
-      <label for="pf-notes">Notes (player-visible)</label>
-      <textarea id="pf-notes" formControlName="notes"></textarea>
-    </div>
+    <fieldset class="biography">
+      <legend>Biography</legend>
+      <div class="field">
+        <label for="pf-notes">What everyone knows</label>
+        <textarea id="pf-notes" formControlName="notes"></textarea>
+      </div>
+      @for (player of players(); track player.id) {
+        <div class="field">
+          <label [for]="'pf-bio-' + player.id">{{ player.name }}'s version</label>
+          <textarea
+            [id]="'pf-bio-' + player.id"
+            [value]="bios()[player.id] ?? ''"
+            (input)="setBio(player.id, $any($event.target).value)"
+          ></textarea>
+        </div>
+      }
+      <p class="hint">
+        A player reads their own version instead of what everyone knows. Leave it blank and they read
+        what everyone knows.
+      </p>
+    </fieldset>
 
     <fieldset class="visibility">
       <legend>Player visibility</legend>
@@ -194,7 +211,7 @@
         <label for="pf-visibility">Exists in player view</label>
         <select id="pf-visibility" formControlName="visibility">
           <option value="known">Known — players see this person</option>
-          <option value="hidden">Hidden — absent from Player View</option>
+          <option value="hidden">Hidden — absent from their trees</option>
         </select>
       </div>
       <label class="check">

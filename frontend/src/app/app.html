@@ -1,114 +1,129 @@
-<header class="app-header">
-  <div class="brand">
-    <img class="crest" src="art/crest-frame.webp" alt="" />
-    <div>
-      <h1>{{ pageTitle() }}</h1>
-      @if (eyebrow(); as label) {
-        <p class="realm">{{ label }}</p>
-      }
+@if (!signedIn()) {
+  <app-login-page />
+} @else {
+  <header class="app-header">
+    <div class="brand">
+      <img class="crest" src="art/crest-frame.webp" alt="" />
+      <div>
+        <h1>{{ pageTitle() }}</h1>
+        @if (eyebrow(); as label) {
+          <p class="realm">{{ label }}</p>
+        }
+      </div>
     </div>
-  </div>
 
-  <div class="header-actions">
+    <div class="header-actions">
+      @if (isGmView()) {
+        @if (hiddenPeopleCount() > 0) {
+          <span class="hidden-count" title="People hidden from players">
+            {{ hiddenPeopleCount() }} hidden
+          </span>
+        }
+        <button type="button" class="btn" (click)="onAddPerson()">+ Person</button>
+        <button type="button" class="btn" [disabled]="!dirty()" (click)="onRevert()">Revert</button>
+        <button type="button" class="btn" (click)="onSaveWorld()">
+          Save{{ dirty() ? ' *' : '' }}
+        </button>
+        <button type="button" class="btn btn-sm" title="Download a local backup copy" (click)="onExportBackup()">
+          Export backup
+        </button>
+      }
+
+      <button type="button" class="btn lore-toggle" [attr.aria-pressed]="showLore()" (click)="onToggleLore()">
+        Lore
+      </button>
+
+      @if (isGm()) {
+        <button type="button" class="btn" (click)="showLogins.set(true)">Player logins</button>
+        <label class="view-as">
+          View as
+          <select [value]="viewingAs() ?? ''" (change)="onViewAs($any($event.target).value)">
+            <option value="">GM</option>
+            @for (player of players(); track player.id) {
+              <option [value]="player.id">{{ player.name }}</option>
+            }
+          </select>
+        </label>
+      }
+      <button type="button" class="btn" (click)="onSignOut()">Sign out {{ signedInName() }}</button>
+    </div>
+  </header>
+
+  @if (statusMessage(); as message) {
+    <p class="status-bar">
+      {{ message }}
+      <button type="button" class="btn btn-sm" (click)="onDismissStatus()">Dismiss</button>
+    </p>
+  }
+
+  @if (loadError(); as message) {
+    <p class="status-bar error">
+      Could not load: {{ message }}
+    </p>
+  }
+
+  <app-filter-bar />
+
+  <main class="workspace">
+    <section class="tree-pane">
+      @if (loading()) {
+        <p class="empty-state">Loading world…</p>
+      } @else {
+        <app-tree-view (editPerson)="onEditPerson($event)" (openDossier)="onOpenDossier($event)" />
+      }
+    </section>
+
+    <aside class="timeline-pane">
+      <app-timeline-view />
+    </aside>
+  </main>
+
+  <footer class="legend">
     @if (isGmView()) {
-      @if (hiddenPeopleCount() > 0) {
-        <span class="hidden-count" title="People hidden from players">
-          {{ hiddenPeopleCount() }} hidden
-        </span>
-      }
-      <button type="button" class="btn" (click)="onAddPerson()">+ Person</button>
-      <button type="button" class="btn" [disabled]="!dirty()" (click)="onRevert()">Revert</button>
-      <button type="button" class="btn" (click)="onSaveWorld()">
-        Save{{ dirty() ? ' *' : '' }}
-      </button>
-      <button type="button" class="btn btn-sm" title="Download a local backup copy" (click)="onExportBackup()">
-        Export backup
-      </button>
+      <div>
+        <lucide-icon [img]="EyeIcon" [size]="11" />
+        Toggle a person's eye to hide them entirely from players.
+      </div>
+      <div>
+        <span class="legend-swatch legend-lock">⚿</span>
+        Lock a known person's parentage to hide <em>who their parents are</em> — they stay on
+        the tree, the line doesn't.
+      </div>
     }
+  </footer>
 
-    <button type="button" class="btn lore-toggle" [attr.aria-pressed]="showLore()" (click)="onToggleLore()">
-      Lore
-    </button>
-
-    <button
-      type="button"
-      class="mode-toggle"
-      [attr.aria-pressed]="isGmView()"
-      (click)="onToggleMode()"
-    >
-      <lucide-icon [img]="isGmView() ? EyeIcon : EyeOffIcon" [size]="15" />
-      {{ isGmView() ? 'GM View' : 'Player View' }}
-    </button>
-  </div>
-</header>
-
-@if (statusMessage(); as message) {
-  <p class="status-bar">
-    {{ message }}
-    <button type="button" class="btn btn-sm" (click)="onDismissStatus()">Dismiss</button>
-  </p>
-}
-
-@if (loadError(); as message) {
-  <p class="status-bar error">
-    Could not load: {{ message }}
-  </p>
-}
-
-<app-filter-bar />
-
-<main class="workspace">
-  <section class="tree-pane">
-    @if (loading()) {
-      <p class="empty-state">Loading world…</p>
-    } @else {
-      <app-tree-view (editPerson)="onEditPerson($event)" (openDossier)="onOpenDossier($event)" />
-    }
-  </section>
-
-  <aside class="timeline-pane">
-    <app-timeline-view />
-  </aside>
-</main>
-
-<footer class="legend">
+  <!-- GM-only surfaces. In Player View these are not instantiated at all, so
+       neither the dossier component nor any gmNotes value reaches the DOM. -->
   @if (isGmView()) {
-    <div>
-      <lucide-icon [img]="EyeIcon" [size]="11" />
-      Toggle a person's eye to hide them entirely from players.
-    </div>
-    <div>
-      <span class="legend-swatch legend-lock">⚿</span>
-      Lock a known person's parentage to hide <em>who their parents are</em> — they stay on
-      the tree, the line doesn't.
-    </div>
-  }
-</footer>
+    @if (formTarget(); as target) {
+      <div class="overlay" (click)="onCloseForm()"></div>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Person details">
+        <app-person-form [personId]="target.id" (closed)="onCloseForm()" />
+      </div>
+    }
 
-<!-- GM-only surfaces. In Player View these are not instantiated at all, so
-     neither the dossier component nor any gmNotes value reaches the DOM. -->
-@if (isGmView()) {
-  @if (formTarget(); as target) {
-    <div class="overlay" (click)="onCloseForm()"></div>
-    <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Person details">
-      <app-person-form [personId]="target.id" (closed)="onCloseForm()" />
-    </div>
+    @if (showLogins()) {
+      <div class="overlay" (click)="showLogins.set(false)"></div>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Player logins">
+        <app-player-logins (closed)="showLogins.set(false)" />
+      </div>
+    }
+
+    @if (dossierPersonId(); as personId) {
+      <div class="overlay" (click)="onCloseDossier()"></div>
+      <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="GM notes">
+        <app-gm-dossier [personId]="personId" (closed)="onCloseDossier()" />
+      </aside>
+    }
   }
 
-  @if (dossierPersonId(); as personId) {
-    <div class="overlay" (click)="onCloseDossier()"></div>
-    <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="GM notes">
-      <app-gm-dossier [personId]="personId" (closed)="onCloseDossier()" />
+  <!-- Lore is player-visible (unlike the GM-only panels above), so it mounts outside the `isGmView()` gate. -->
+  @if (showLore()) {
+    <div class="overlay" (click)="onCloseLore()"></div>
+    <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="Lore library">
+      <app-lore-library (closed)="onCloseLore()" />
     </aside>
   }
-}
 
-<!-- Lore is player-visible (unlike the GM-only panels above), so it mounts outside the `isGmView()` gate. -->
-@if (showLore()) {
-  <div class="overlay" (click)="onCloseLore()"></div>
-  <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="Lore library">
-    <app-lore-library (closed)="onCloseLore()" />
-  </aside>
+  <app-link-preview-card />
 }
-
-<app-link-preview-card />

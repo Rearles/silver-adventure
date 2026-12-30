@@ -17,6 +17,7 @@ import {
 import type { Visibility } from '../../models/person';
 import { collectHouses } from '../../models/projection';
 import { TimelineDataService } from '../../services/timeline-data.service';
+import type { PlayerPerson } from '../../models/person';
 import { TreeDataService } from '../../services/tree-data.service';
 import { ViewModeService } from '../../services/view-mode.service';
 
@@ -170,11 +171,12 @@ export class TimelineView {
     return groups;
   });
 
-  /** The person tapped on the tree. Read from the displayed pool, so Player View can't reach a hidden one. */
+  /** The person tapped on the tree, as the current view sees them. */
   readonly selectedPerson = computed(() => {
-    const id = this.selectedPersonId();
-    const shown = this.treeData.displayPeople().some((person) => person.id === id);
-    return id !== null && shown ? this.treeData.personById(id) : undefined;
+    const pool: readonly PlayerPerson[] = this.isGmView()
+      ? this.treeData.gmPeople()
+      : this.treeData.playerPeople();
+    return pool.find((person) => person.id === this.selectedPersonId());
   });
 
   readonly selectedPersonName = computed<string | null>(() => {
