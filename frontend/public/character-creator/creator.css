@@ -110,3 +110,4 @@ dialog{border:2px solid var(--ink);background:var(--panel);color:var(--ink);padd
 @media print{
  @page{margin:12mm}body{background:#fff;font-size:10.5pt}#top,#bar,#toast,#tip,#drawer,#skip,button:not(.cel):not(.link):not(.tm),.next,.noprint,.pan{display:none!important}#main{padding:0;max-width:none;gap:9px}.sheet,.card,.cel,.card2{background:#fff!important}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.s8{grid-template-columns:repeat(8,1fr)}.s6{grid-template-columns:repeat(6,1fr)}.s4{grid-template-columns:2fr 1fr 1fr 1fr}.tm{border:0}.card,.tbl tr,.ssec .ln{break-inside:avoid}
 }
+.choose{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
