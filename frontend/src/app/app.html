@@ -45,7 +45,7 @@
       </button>
 
       @if (isGm()) {
-        <a class="btn" [href]="npcCreatorUrl" target="_blank" rel="noopener noreferrer">NPC Creator</a>
+        <a class="btn" href="npc-creator/">NPC Creator</a>
         <button type="button" class="btn" (click)="showLogins.set(true)">Player logins</button>
         <label class="view-as">
           View as
@@ -117,7 +117,7 @@
     @if (formTarget(); as target) {
       <div class="overlay" (click)="onCloseForm()"></div>
       <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Person details">
-        <app-person-form [personId]="target.id" [pdf]="target.pdf ?? null" (saved)="onPersonSaved($event)" (closed)="onCloseForm()" />
+        <app-person-form [personId]="target.id" [pdf]="target.pdf ?? null" [npc]="target.npc ?? null" (saved)="onPersonSaved($event)" (closed)="onCloseForm()" />
       </div>
     }
 

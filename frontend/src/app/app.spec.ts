@@ -103,6 +103,8 @@ function stubFetch(): void {
           ? { lore: [] }
           : url.endsWith('/nations')
             ? { nations: [{ name: 'NationB', houses: ['Empty', 'Other'] }] }
+          : url === '/api/npcs/abc'
+            ? { npc: { name: 'From the creator', house: 'HouseA', attr: {} } }
           : url === '/api/players'
             ? { players: ['Ann', 'Bob'].map((name) => ({ id: name.toLowerCase(), name, hasPassword: true })) }
             : worldPeople;
@@ -531,11 +533,22 @@ describe('App', () => {
 
   it('links to the NPC creator for the GM only', async () => {
     const fixture = await createApp();
-    const links = () => fixture.nativeElement.querySelectorAll('a[href*="claude.ai/artifact"]').length;
+    const links = () => fixture.nativeElement.querySelectorAll('a[href="npc-creator/"]').length;
     expect(links()).toBe(1);
     TestBed.inject(SessionService).set({ token: 'ann', role: 'player', name: 'Ann', playerId: 'ann' } as never);
     await settle(fixture);
     expect(links()).toBe(0);
+  });
+
+  it('fills in a new person when the NPC Creator sends one over', async () => {
+    location.hash = '#npc=abc';
+    const fixture = await createApp();
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector<HTMLInputElement>('#pf-name')?.value).toBe('From the creator');
+    expect(root.querySelector<HTMLSelectElement>('#pf-house')?.value).toBe('HouseA');
+    expect(root.querySelector('.from-pdf .hint')?.textContent).toContain('hidden from all players');
+    expect(location.hash).toBe('');
   });
 
   it('adds a person from an NPC creator PDF, hidden, and leaves everyone else alone', async () => {
