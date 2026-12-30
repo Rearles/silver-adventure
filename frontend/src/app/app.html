@@ -45,6 +45,7 @@
       </button>
 
       @if (isGm()) {
+        <a class="btn" [href]="npcCreatorUrl" target="_blank" rel="noopener noreferrer">NPC Creator</a>
         <button type="button" class="btn" (click)="showLogins.set(true)">Player logins</button>
         <label class="view-as">
           View as

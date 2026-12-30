@@ -29,6 +29,9 @@ import { TreeDataService } from './services/tree-data.service';
 import { VisibilityDialogService } from './services/visibility-dialog.service';
 import { ViewModeService } from './services/view-mode.service';
 
+/** The GM's private page for building NPCs. It opens only for the GM's own Claude account. */
+const NPC_CREATOR_URL = 'https://claude.ai/artifact/UAxLSW7RPTNRTiy8LQnFgx';
+
 /** `null` = closed; `{ id: null }` = adding; `{ id }` = editing that person. */
 interface FormTarget {
   id: string | null;
@@ -142,6 +145,7 @@ export class App {
     () => this.datasets.some((data) => data.dirty()),
   );
 
+  readonly npcCreatorUrl = NPC_CREATOR_URL;
   readonly formTarget = signal<FormTarget | null>(null);
   readonly dossierPersonId = signal<string | null>(null);
   readonly statusMessage = signal<string | null>(null);

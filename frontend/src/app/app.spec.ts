@@ -529,6 +529,15 @@ describe('App', () => {
     expect(app.dirty()).toBe(true);
   });
 
+  it('links to the NPC creator for the GM only', async () => {
+    const fixture = await createApp();
+    const links = () => fixture.nativeElement.querySelectorAll('a[href*="claude.ai/artifact"]').length;
+    expect(links()).toBe(1);
+    TestBed.inject(SessionService).set({ token: 'ann', role: 'player', name: 'Ann', playerId: 'ann' } as never);
+    await settle(fixture);
+    expect(links()).toBe(0);
+  });
+
   it('adds a person from an NPC creator PDF, hidden, and leaves everyone else alone', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
