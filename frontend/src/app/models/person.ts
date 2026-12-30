@@ -45,7 +45,19 @@ export interface Person {
   /** Supports multiple marriages. */
   spouseIds: string[];
   successionOrder?: number;
+  /** Id of the cut-paper portrait the GM chose, from `silhouettes.ts`. */
+  silhouette?: string;
+  /** Mirrors the portrait, so a couple can face each other. */
+  silhouetteFlipped?: boolean;
+  /** What everyone knows. A player without a version of their own sees this. */
   notes?: string;
+  /**
+   * Each player's own version of the biography, by player id. It replaces `notes`
+   * for that player. Players must never receive this field: it shows whose versions
+   * differ, and how.
+   */
+  bios?: Record<string, string>;
+  /** GM-only labels. */
   tags?: string[];
   generation: number;
   visibility: Visibility;
@@ -54,6 +66,10 @@ export interface Person {
    * (secret/rumoured parentage plots).
    */
   hideParentage: boolean;
+  /** When `visibility` is `hidden`, the players who see this person anyway. */
+  visibleTo?: string[];
+  /** When `hideParentage` is set, the players who see the parents anyway. */
+  parentageVisibleTo?: string[];
   gmNotes?: GmNotes;
 }
 
@@ -64,7 +80,10 @@ export interface Person {
  * `PlayerPerson` to a player-facing surface cannot leak GM prep even by
  * accident — the property does not exist on the type.
  */
-export type PlayerPerson = Omit<Person, 'gmNotes'>;
+export type PlayerPerson = Omit<
+  Person,
+  'gmNotes' | 'bios' | 'tags' | 'visibleTo' | 'parentageVisibleTo'
+>;
 
 /**
  * The minimum shape the tree layout, overlap filter, and person card need.
@@ -84,7 +103,11 @@ export interface PersonLike {
   parentIds: string[];
   spouseIds: string[];
   successionOrder?: number;
+  silhouette?: string;
+  silhouetteFlipped?: boolean;
   generation: number;
   visibility: Visibility;
+  visibleTo?: string[];
   hideParentage: boolean;
+  parentageVisibleTo?: string[];
 }

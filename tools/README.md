@@ -111,7 +111,7 @@ rather than aborting the whole file.
 
 ```bash
 dotnet run --project src/DynastyTools -- bulk-edit --world ../data/world.json \
-  --where house=Valcrest --set visibility=hidden --dry-run
+  --where house=HouseC --set visibility=hidden --dry-run
 ```
 
 Selects people and assigns fields. `--where` filters combine with **AND**; repeat
@@ -127,10 +127,10 @@ writing. An unfiltered edit would rewrite the whole world, so it requires an exp
 
 ```bash
 # Hide a whole house ahead of a reveal
-... bulk-edit --world ../data/world.json --where house=Ashfell --set visibility=hidden
+... bulk-edit --world ../data/world.json --where house=HouseA --set visibility=hidden
 
 # Tag a cadet branch
-... bulk-edit --world ../data/world.json --where nation=Meruvia --set addTag=cadet-branch
+... bulk-edit --world ../data/world.json --where nation=NationB --set addTag=cadet-branch
 
 # Fix two specific people
 ... bulk-edit --world ../data/world.json --id p11 --id p12 --set generation=2

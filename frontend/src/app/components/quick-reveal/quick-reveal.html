@@ -1,0 +1,40 @@
+<header>
+  <h2>Reveal</h2>
+  <button type="button" class="btn btn-sm" (click)="closed.emit()">Close</button>
+</header>
+<div class="top">
+  <p>Tap a player to show or hide something. They see it straight away, without saving.</p>
+  <input
+    type="search"
+    aria-label="Search hidden people, events and lore"
+    placeholder="Search hidden people, events and lore…"
+    [value]="search()"
+    (input)="search.set($any($event.target).value)"
+  />
+</div>
+<ul>
+  @for (secret of results(); track secret.key) {
+    <li>
+      <div>{{ secret.name }} <span>{{ secret.label }}</span></div>
+      <div class="players">
+        @for (player of players(); track player.id) {
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="sees(secret, player.id)"
+            [attr.aria-pressed]="sees(secret, player.id)"
+            (click)="onPlayer(secret, player.id, player.name)"
+          >
+            {{ player.name }}
+          </button>
+        }
+        @if (!isForEveryone(secret)) {
+          <button type="button" class="btn everyone" (click)="onEveryone(secret)">Everyone</button>
+        }
+      </div>
+    </li>
+  } @empty {
+    <li>{{ anySecrets() ? 'Nothing hidden matches that.' : 'Nothing is hidden from anyone.' }}</li>
+  }
+</ul>
+<p class="message" role="status">{{ message() || 'Filled in means they can see it.' }}</p>

@@ -2,20 +2,19 @@
      The shell gates it with @if; this guard means even a mistaken caller renders
      nothing rather than leaking prep material. -->
 @if (isGmView()) {
-  <section class="dossier" [formGroup]="form" [style.--house]="houseColor()">
+  <section class="dossier" [formGroup]="form">
     <header class="dossier-header">
       <div class="who">
-        <div class="gm-tag">GM Dossier</div>
+        <div class="gm-tag">GM notes</div>
         <h2>{{ person()?.name ?? 'Unknown person' }}</h2>
         <p class="subtitle">
           {{ person()?.title }}
           @if (person()?.house) {
-            <span class="house-dot"></span>
-            House {{ person()?.house }}
+            {{ houseLabel(person()?.house ?? '') }}
           }
         </p>
       </div>
-      <button type="button" class="icon-btn" (click)="onClose()" aria-label="Close dossier">
+      <button type="button" class="icon-btn" (click)="onClose()" aria-label="Close GM notes">
         <lucide-icon [img]="CloseIcon" [size]="18" />
       </button>
     </header>
@@ -25,19 +24,17 @@
         <button
           type="button"
           class="btn btn-sm"
-          [class.btn-primary]="subject.visibility === 'hidden'"
           (click)="onToggleVisibility()"
         >
-          {{ subject.visibility === 'hidden' ? 'Hidden from players' : 'Known to players' }}
+          Person: {{ personLabel() }}
         </button>
         @if (subject.parentIds.length > 0) {
           <button
             type="button"
             class="btn btn-sm"
-            [class.btn-primary]="subject.hideParentage"
             (click)="onToggleHideParentage()"
           >
-            {{ subject.hideParentage ? 'Parentage hidden' : 'Parentage shown' }}
+            Parents: {{ parentsLabel() }}
           </button>
         }
       </div>
@@ -48,7 +45,6 @@
         @if (subject.notes) {
           <div class="section">
             <div class="section-label">
-              <lucide-icon [img]="NotesIcon" [size]="13" />
               Notes
             </div>
             <app-wiki-text [text]="subject.notes" />
@@ -58,19 +54,17 @@
 
       <div class="section">
         <div class="section-label">
-          <lucide-icon [img]="UserIcon" [size]="13" />
           Personality
         </div>
         <input
           id="gd-traits"
           formControlName="personalityTraits"
-          placeholder="Comma separated — Stubborn, Deeply loyal…"
+          placeholder="Comma separated"
         />
       </div>
 
       <div class="section">
         <div class="section-label">
-          <lucide-icon [img]="CrownIcon" [size]="13" />
           Physical description
         </div>
         <textarea id="gd-physical" formControlName="physicalDescription"></textarea>
@@ -78,7 +72,6 @@
 
       <div class="section">
         <div class="section-label">
-          <lucide-icon [img]="HandshakeIcon" [size]="13" />
           Allies
         </div>
         <input id="gd-allies" formControlName="allies" placeholder="Names, free text, or person ids" />
@@ -89,7 +82,6 @@
 
       <div class="section">
         <div class="section-label">
-          <lucide-icon [img]="SwordsIcon" [size]="13" />
           Enemies
         </div>
         <input id="gd-enemies" formControlName="enemies" placeholder="Names, free text, or person ids" />
@@ -100,7 +92,6 @@
 
       <div class="section">
         <div class="section-label">
-          <lucide-icon [img]="TargetIcon" [size]="13" />
           Motivations
         </div>
         <textarea id="gd-motivations" formControlName="motivations"></textarea>
@@ -108,7 +99,6 @@
 
       <div class="section">
         <div class="section-label">
-          <lucide-icon [img]="FlagIcon" [size]="13" />
           Goals
         </div>
         <textarea id="gd-goals" formControlName="goals"></textarea>
@@ -116,7 +106,6 @@
 
       <div class="section">
         <div class="section-label">
-          <lucide-icon [img]="FlagIcon" [size]="13" />
           Ambitions
         </div>
         <textarea id="gd-ambitions" formControlName="ambitions"></textarea>
@@ -124,12 +113,11 @@
 
       <div class="section section-secret">
         <div class="section-label">
-          <lucide-icon [img]="SwordsIcon" [size]="13" />
           Plot secrets
         </div>
         <textarea id="gd-secrets" formControlName="secrets" rows="5"></textarea>
         <p class="hint">
-          Your own prep notes. Separate from the player-facing hidden/known state above.
+          Only you can see this.
         </p>
       </div>
     </div>
@@ -141,7 +129,7 @@
       <span class="spacer"></span>
       <button type="button" class="btn" (click)="onClose()">Close</button>
       <button type="button" class="btn btn-primary" [disabled]="!form.dirty" (click)="onSave()">
-        Save dossier
+        Save notes
       </button>
     </footer>
   </section>

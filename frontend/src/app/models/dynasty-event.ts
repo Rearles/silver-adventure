@@ -44,6 +44,8 @@ export interface DynastyEvent {
   endYear?: number;
   era?: string;
   description?: string;
+  /** Each player's own version of `description`, by player id. Never sent to players. */
+  versions?: Record<string, string>;
   relatedPersonIds: string[];
   /**
    * Which nation/house timelines this event appears on. Manually curated —
@@ -54,7 +56,9 @@ export interface DynastyEvent {
   houses: string[];
   /**
    * Same meaning as on `Person`: a secret war or hidden coronation drops out
-   * of Player Preview the same way a secret person does.
+   * of Player View the same way a secret person does.
    */
   visibility: Visibility;
+  /** When hidden, the players who see it anyway. Never sent to players. */
+  visibleTo?: string[];
 }

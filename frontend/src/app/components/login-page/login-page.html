@@ -1,0 +1,18 @@
+<main>
+  <img src="art/crest-frame.webp" alt="" />
+  <h1>Family Trees</h1>
+  <form (submit)="onSubmit($event, name.value, password.value)">
+    <div class="field">
+      <label for="login-name">Name</label>
+      <input id="login-name" #name autocomplete="username" autocapitalize="words" required />
+    </div>
+    <div class="field">
+      <label for="login-password">Password</label>
+      <input id="login-password" #password type="password" autocomplete="current-password" required />
+    </div>
+    @if (error(); as message) {
+      <p class="error-text" role="alert">{{ message }}</p>
+    }
+    <button type="submit" class="btn btn-primary" [disabled]="busy()">Sign in</button>
+  </form>
+</main>

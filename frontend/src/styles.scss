@@ -1,53 +1,42 @@
-/* Dynasty Tracker — global tokens and resets.
- *
- * Palette ported from the reference prototype: a warm near-black ground with
- * parchment cards, antique gold for headings and marriage lines, deep red for GM
- * View and dark green for Player Preview. Person cards are light-on-dark, so a
- * chart projected in a dim room reads like a printed genealogy rather than a
- * glowing dashboard.
- */
+/* A silhouette album: black cut paper and old book type on cream paper.
+ * Type is IM Fell Double Pica (Igino Marini, SIL Open Font License). It has one
+ * weight, so nothing is bold, and it needs at least 14px to stay readable. */
+@use '@fontsource/im-fell-double-pica/latin-400.css';
+@use '@fontsource/im-fell-double-pica/latin-ext-400.css';
+@use '@fontsource/im-fell-double-pica/latin-400-italic.css';
+@use '@fontsource/im-fell-double-pica/latin-ext-400-italic.css';
 
 :root {
-  --bg: #16140f;
-  --bg-raised: #1c1913;
-  --panel: #201d18;
-  --panel-2: #2a271f;
-  --border: #2a271f;
-  --border-strong: #3a362f;
+  --bg: #efe3c6;
+  --bg-raised: #f5ecd6;
+  --panel: #f5ecd6;
+  --panel-2: #e3d4b0;
+  --border: #b5a680;
+  --border-strong: #6f6347;
 
-  /* Parchment — the card surface, and the body text colour on the dark ground. */
-  --parchment: #ece2c6;
-  --ink: #2a2117;
 
-  --text: #ece2c6;
-  --text-muted: #a39c8a;
-  --text-faint: #8a8272;
+  --text: #1d1915;
+  --text-muted: #3d362b;
+  --text-faint: #574d3c;
 
-  --gold: #b08d3e;
-  --gold-soft: rgba(176, 141, 62, 0.16);
+  --accent: #1d1915;
+  --accent-soft: #e3d4b0;
 
-  /* Mode colours: GM red, player green. */
-  --gm: #7a2634;
-  --player: #2f3e33;
-  --player-line: #4a8577;
+  /* Filled buttons, and the view toggle in each mode. */
+  --primary: #1d1915;
+  --on-primary: #f5ecd6;
+  --player: #1d1915;
+  --player-line: #1d1915;
 
-  /* Redaction and secret-plot accents. */
-  --redacted-border: #55503f;
-  --redacted-ink: #8a8272;
-  --secret: #c17a8c;
-  --inlaw-note: #7a5b3f;
+  /* People and events hidden from players (GM view only). */
+  --hidden-border: #6f6347;
+  --hidden-text: #574d3c;
 
-  --radius: 6px;
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35);
-  --shadow-panel: 0 8px 30px rgba(0, 0, 0, 0.55);
+  --warn: #8a1c12;
+  --note: #574d3c;
 
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  --font-mono: monospace;
 }
-
-/* The redaction hatch lives in src/styles/_shared.scss, because component
-   stylesheets compile in isolation and cannot reach a mixin defined here. */
 
 * {
   box-sizing: border-box;
@@ -63,27 +52,19 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font);
-  font-size: 14px;
-  line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
+  font-family: 'IM Fell Double Pica', Georgia, serif;
+  font-size: 17px;
+  line-height: 1.4;
+  font-synthesis-weight: none;
 }
 
 h1,
 h2,
 h3,
 h4 {
-  font-family: var(--font-display);
-  font-weight: 600;
   margin: 0;
-}
-
-/* The small uppercase gold line that sits above a title. */
-.eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-weight: 400;
+  line-height: 1.1;
 }
 
 button {
@@ -99,19 +80,13 @@ textarea {
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
   padding: 6px 8px;
   width: 100%;
+}
 
-  &:focus-visible {
-    outline: 2px solid var(--gold);
-    outline-offset: 1px;
-  }
-
-  &::placeholder {
-    color: var(--text-faint);
-    opacity: 0.7;
-  }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 textarea {
@@ -119,7 +94,12 @@ textarea {
   min-height: 68px;
 }
 
-/* ── Shared primitives ──────────────────────────────────────────────────── */
+/* Shared pieces */
+
+.eyebrow {
+  font-size: 15px;
+  color: var(--text-faint);
+}
 
 .btn {
   display: inline-flex;
@@ -127,60 +107,55 @@ textarea {
   gap: 6px;
   background: transparent;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  color: var(--text-muted);
+  color: var(--text);
   padding: 5px 10px;
-  font-size: 12px;
+  font-size: 16px;
   white-space: nowrap;
 
   &:hover:not(:disabled) {
-    border-color: var(--gold);
-    color: var(--text);
+    background: var(--panel-2);
   }
 
   &:disabled {
-    opacity: 0.4;
+    opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  &.btn-primary {
-    background: var(--gm);
-    border-color: var(--gm);
-    color: var(--parchment);
-
-    &:hover:not(:disabled) {
-      color: var(--parchment);
-    }
-  }
-
-  &.btn-danger:hover:not(:disabled) {
-    border-color: var(--gm);
-    color: var(--secret);
-  }
-
-  &.btn-sm {
-    padding: 3px 7px;
-    font-size: 11px;
   }
 }
 
-/* Chip-style option button, used by the filter bar. */
-.chip-btn {
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  color: var(--text-muted);
-  padding: 5px 10px;
-  border-radius: 4px;
-  font-size: 12px;
+.btn.btn-sm {
+  padding: 3px 7px;
+  font-size: 15px;
+}
 
-  &:hover {
-    border-color: var(--gold);
+.btn.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+
+  &:hover:not(:disabled) {
+    background: var(--primary);
+  }
+}
+
+.btn.btn-danger {
+  color: var(--warn);
+}
+
+/* A filter choice: set as words in a line, the chosen one underlined. */
+.chip-btn {
+  background: none;
+  border: 0;
+  padding: 4px 2px;
+  font-size: 18px;
+
+  &:hover,
+  &.active {
+    text-decoration: underline;
+    text-underline-offset: 5px;
   }
 
   &.active {
-    background: var(--gm);
-    border-color: var(--gm);
-    color: var(--parchment);
+    text-decoration-thickness: 2px;
   }
 }
 
@@ -191,46 +166,94 @@ textarea {
   min-width: 0;
 
   > label {
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 15px;
     color: var(--text-faint);
   }
 }
 
 .error-text {
-  color: var(--secret);
-  font-size: 12px;
+  color: var(--warn);
+  font-size: 15px;
 }
 
 .empty-state {
   color: var(--text-faint);
-  font-style: italic;
   padding: 24px;
   text-align: center;
 }
 
-/* Lucide icons render as inline SVG; keep them aligned with adjacent text. */
 lucide-icon,
 lucide-angular {
   display: inline-flex;
   align-items: center;
 }
 
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+/* Something this player hasn't looked at yet. */
+.mark {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 0 7px;
+  font-size: 14px;
+  font-style: italic;
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+details > summary {
+  font-size: 16px;
+  cursor: pointer;
 }
 
-::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 5px;
+details[open] > summary {
+  margin-bottom: 10px;
+}
 
-  &:hover {
-    background: #4a463d;
+/* Fingers need bigger targets than a mouse pointer. */
+@media (pointer: coarse) {
+  .btn,
+  .chip-btn,
+  .results button,
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  summary,
+  .trigger {
+    min-height: 44px;
+  }
+
+  summary {
+    padding: 10px 0;
+  }
+
+  .chip-btn {
+    min-width: 32px;
+  }
+
+  .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .zoom-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .chip button,
+  .nav-btn,
+  .day-btn {
+    min-width: 32px;
+    min-height: 36px;
+  }
+
+  label:has(> input[type='checkbox'], > input[type='radio']) {
+    min-height: 40px;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    min-width: 20px;
+    min-height: 20px;
   }
 }

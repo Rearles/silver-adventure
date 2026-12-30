@@ -2,12 +2,11 @@
   class="card-body"
   role="button"
   tabindex="0"
-  [style.--house]="houseColor()"
   [attr.aria-label]="'Select ' + person().name"
   (click)="onSelect()"
   (keydown)="onKeydown($event)"
 >
-  <!-- GM affordances are omitted from the DOM entirely in Player Preview. -->
+  <!-- GM affordances are omitted from the DOM entirely in Player View. -->
   @if (gmView()) {
     <div class="gm-controls">
       <button
@@ -21,7 +20,7 @@
       <button
         type="button"
         class="icon-btn"
-        title="GM dossier"
+        title="GM notes"
         (click)="openDossier.emit(person().id); $event.stopPropagation()"
       >
         <lucide-icon [img]="UserIcon" [size]="13" />
@@ -29,8 +28,8 @@
       <button
         type="button"
         class="icon-btn"
-        [title]="isHiddenRecord() ? 'Reveal to players' : 'Hide from players'"
-        (click)="toggleVisibility.emit(person().id); $event.stopPropagation()"
+        title="Who sees this person"
+        (click)="openVisibility.emit(person().id); $event.stopPropagation()"
       >
         <lucide-icon [img]="isHiddenRecord() ? EyeOffIcon : EyeIcon" [size]="13" />
       </button>
@@ -39,8 +38,8 @@
         <button
           type="button"
           class="icon-btn"
-          [title]="person().hideParentage ? 'Parentage hidden' : 'Parentage known'"
-          (click)="toggleHideParentage.emit(person().id); $event.stopPropagation()"
+          title="Who sees their parents"
+          (click)="openParentage.emit(person().id); $event.stopPropagation()"
         >
           <lucide-icon [img]="person().hideParentage ? LockIcon : LockOpenIcon" [size]="13" />
         </button>
@@ -48,32 +47,40 @@
     </div>
   }
 
+  @if (portrait(); as url) {
+    <img class="portrait" [class.flipped]="person().silhouetteFlipped" [src]="url" alt="" draggable="false" />
+  } @else {
+    <img class="portrait no-portrait" src="art/crest-frame.webp" alt="" draggable="false" />
+  }
+
   <div class="name">{{ person().name }}</div>
   @if (person().title) {
     <div class="title">{{ person().title }}</div>
   }
-
   <div class="meta">
-    <span class="house-dot"></span>
-    <span class="house">House {{ person().house }}</span>
+    <span class="house">{{ houseLabel(person().house) }}</span>
     @if (lifespan()) {
       <span class="years">{{ lifespan() }}</span>
     }
   </div>
 
-  @if (tier() === 'adjacent') {
-    <div class="note note-inlaw">married in — not core house</div>
+  @if (mark(); as text) {
+    <div class="mark">{{ text }}</div>
   }
 
-  <!-- GM-only marker: in Player Preview this note would itself reveal whose
+  @if (tier() === 'adjacent') {
+    <div class="note note-inlaw">related, from another house</div>
+  }
+
+  <!-- GM-only marker: in Player View this note would itself reveal whose
        parentage is being concealed. -->
   @if (gmView() && person().hideParentage) {
-    <div class="note note-parentage" title="Parentage hidden from players">
-      ⚠ parentage hidden
+    <div class="note note-parentage" [title]="whoSeesParents()">
+      parents: {{ whoSeesParents() }}
     </div>
   }
 
   @if (gmView() && isHiddenRecord()) {
-    <div class="note note-redacted">hidden from players</div>
+    <div class="note note-redacted" [title]="whoSees()">{{ whoSees() }}</div>
   }
 </div>

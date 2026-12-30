@@ -1,8 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { GmNotes, Person, PersonLike, PlayerPerson, Visibility } from '../models/person';
-import { applyOverlapFilter, collectHouses, collectNations, toPlayerPeople } from '../models/projection';
+import { type Audience, audienceFields, parentageFields } from '../models/audience';
+import { type Nation, nationTree } from '../models/nations';
+import type { GmNotes, Person, PersonLike, PlayerPerson } from '../models/person';
+import { applyOverlapFilter, toPlayerPeople } from '../models/projection';
 import type { FilteredPerson } from '../models/projection';
 import type { WorldPeopleFile } from '../models/world';
+import { NationsService } from './nations.service';
 import { SessionService } from './session.service';
 import { ViewModeService } from './view-mode.service';
 
@@ -14,23 +17,17 @@ export const DEFAULT_WORLD = 'world';
  *
  * The canonical store is the Worker's `/api/world/{world}` endpoint (R2 behind
  * it — see frontend/worker/index.ts), not git. In-progress edits still live in
- * memory and are mirrored to `localStorage` so an accidental refresh before
- * Save doesn't lose work — that safety net is unchanged. What's new: after a
- * load, an `/api/world/{world}/live` WebSocket stays open and applies pushes
- * from the server (the GM's own saves, broadcast back) directly to `_people`,
- * so open tabs — including players' — update without a manual reload.
+ * memory and are mirrored to `localStorage` so an accidental refresh before Save
+ * doesn't lose work. After a load, a WebSocket stays open: when something is saved,
+ * the Worker says so and each browser fetches its own version again.
  *
- * The Worker itself is the trust boundary: it returns the full GM data only to
- * a request carrying a valid session token, and the same is true of what it
- * broadcasts over the live WebSocket (see frontend/worker/index.ts). A GM's
- * own tab sends its token on every GET and, on receiving a push, re-fetches
- * with that token rather than trusting the (player-filtered) pushed payload —
- * see `applyLivePush`.
+ * The Worker decides what each signed-in person receives. See `worker/index.ts`.
  */
 @Injectable({ providedIn: 'root' })
 export class TreeDataService {
   private readonly viewMode = inject(ViewModeService);
   private readonly session = inject(SessionService);
+  private readonly nationsData = inject(NationsService);
 
   private readonly _people = signal<Person[]>([]);
   private readonly _world = signal<string>(DEFAULT_WORLD);
@@ -48,7 +45,7 @@ export class TreeDataService {
   readonly gmPeople = this._people.asReadonly();
 
   /** The player projection: hidden people gone, `gmNotes` structurally absent. */
-  readonly playerPeople = computed<PlayerPerson[]>(() => toPlayerPeople(this._people()));
+  readonly playerPeople = computed<PlayerPerson[]>(() => toPlayerPeople(this._people(), this.viewMode.viewingAs()));
 
   /**
    * The pool to render in the current mode, typed as `PersonLike`.
@@ -66,16 +63,21 @@ export class TreeDataService {
     applyOverlapFilter(this.displayPeople(), this.viewMode.filter()),
   );
 
-  readonly nations = computed<string[]>(() => collectNations(this.displayPeople()));
   /**
-   * Scoped to the selected nation only when exactly one is selected —
-   * `collectHouses` takes a single nation-or-null, so 0 or 2+ selected
-   * nations both fall back to listing every house (unscoped).
+   * Every nation with its houses. The GM's includes the empty ones on the GM's list. A
+   * player's is worked out from the people they can see, and from nothing else.
    */
+  readonly nationTree = computed<Nation[]>(() =>
+    nationTree(this.viewMode.isGmView() ? this.nationsData.nations() : [], this.displayPeople()),
+  );
+  readonly nations = computed<string[]>(() => this.nationTree().map(({ name }) => name));
+  /** Only the houses of the chosen nations, so an impossible pair can't be picked. */
   readonly houses = computed<string[]>(() => {
-    const selectedNations = this.viewMode.filter().nations;
-    const nation = selectedNations.length === 1 ? selectedNations[0] : null;
-    return collectHouses(this.displayPeople(), nation);
+    const chosen = this.viewMode.filter().nations;
+    return this.nationTree()
+      .filter(({ name }) => chosen.length === 0 || chosen.includes(name))
+      .flatMap(({ houses }) => houses)
+      .sort((x, y) => x.localeCompare(y));
   });
 
   readonly count = computed<number>(() => this.displayPeople().length);
@@ -101,7 +103,8 @@ export class TreeDataService {
     this._error.set(null);
     this._world.set(world);
 
-    const draft = discardLocalEdits ? null : this.readDraft(world);
+    // Drafts hold GM data, so a player signing in on the same browser must not load one.
+    const draft = discardLocalEdits || !this.session.isGm() ? null : this.readDraft(world);
     if (draft !== null) {
       this._people.set(draft);
       this._dirty.set(true);
@@ -110,15 +113,23 @@ export class TreeDataService {
       return;
     }
 
+    // If someone else signs in while this is loading, the answer is not for them.
+    const token = this.session.token();
     try {
       const response = await fetch(`/api/world/${encodeURIComponent(world)}`, {
         cache: 'no-store',
         headers: this.authHeaders(),
       });
+      if (this.session.token() !== token) return;
+      if (response.status === 401) {
+        this.session.clear();
+        return;
+      }
       if (!response.ok) {
         throw new Error(`/api/world/${world} responded ${response.status}`);
       }
       const parsed = (await response.json()) as WorldPeopleFile;
+      if (this.session.token() !== token) return;
       if (!Array.isArray(parsed.people)) {
         throw new Error(`/api/world/${world} has no "people" array`);
       }
@@ -128,7 +139,7 @@ export class TreeDataService {
     } catch (cause) {
       this._error.set(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      this._loading.set(false);
+      if (this.session.token() === token) this._loading.set(false);
     }
 
     this.connectLive(world);
@@ -190,48 +201,49 @@ export class TreeDataService {
     this.reconnectTimer = setTimeout(() => this.connectLive(world), delayMs);
   }
 
-  /**
-   * A push carries the *saved* state (this GM's own write, broadcast back) —
-   * never treated as a local draft. The pushed payload itself is always the
-   * player-filtered projection (see frontend/worker/index.ts) — a GM tab
-   * doesn't apply it directly, since that would show its own hidden people
-   * and gmNotes vanishing from its own GM View immediately after saving them.
-   * It re-fetches with its session token instead, which is what actually
-   * clears `_dirty` for a GM; a player tab applies the pushed payload as-is.
-   */
+  /** The message only says what was saved. Each browser fetches the version it may see. */
   private applyLivePush(raw: string, world: string): void {
-    if (this.session.isAuthenticated()) {
-      void this.refetchAuthenticated(world);
-      return;
-    }
-    try {
-      const message = JSON.parse(raw) as { kind?: string; payload?: string };
-      if (message.kind !== 'people' || typeof message.payload !== 'string') return; // 'events' is TimelineDataService's concern
-      const parsed = JSON.parse(message.payload) as WorldPeopleFile;
-      if (!Array.isArray(parsed.people)) return;
-      this._people.set(normalizePool(parsed.people));
-      this._dirty.set(false);
-    } catch {
-      // A malformed push isn't worth surfacing as a hard error — the next
-      // successful push, or a manual reload, corrects the view.
-    }
+    if (raw.includes('"nations"')) void this.nationsData.refresh();
+    if (this.session.isGm() && (this._dirty() || !raw.includes('"people"'))) return;
+    void this.refetch(world);
   }
 
-  /** GM-only refresh triggered by a live push: re-fetches the real (unfiltered) data with the held session token. */
-  private async refetchAuthenticated(world: string): Promise<void> {
+  private async refetch(world: string): Promise<void> {
+    // If someone else signs in while this is loading, the answer is not for them.
+    const token = this.session.token();
     try {
       const response = await fetch(`/api/world/${encodeURIComponent(world)}`, {
         cache: 'no-store',
         headers: this.authHeaders(),
       });
-      if (!response.ok) return; // an expired token surfaces properly on the next explicit write instead
-      const parsed = (await response.json()) as WorldPeopleFile;
-      if (!Array.isArray(parsed.people)) return;
-      this._people.set(normalizePool(parsed.people));
-      this._dirty.set(false);
+      if (this.session.token() !== token) return;
+      if (response.status === 401) this.session.clear();
+      if (!response.ok) return;
+      const list = ((await response.json()) as Partial<WorldPeopleFile>).people;
+      // An edit made while this was loading wins.
+      if (Array.isArray(list) && !this._dirty() && this.session.token() === token) this._people.set(normalizePool(list));
     } catch {
-      // Same philosophy as the parse failure above — not worth a hard error.
+      // The next save or reload catches up.
     }
+  }
+
+  /** Call after `saved` reached the server. Edits made since then stay unsaved. */
+  markSaved(saved: string): void {
+    if (this.serialize() !== saved) return;
+    this._dirty.set(false);
+    this.clearDraft(this._world());
+  }
+
+  /** Empties everything on sign-out. An unsaved GM draft stays in this browser. */
+  reset(): void {
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close();
+    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
+    this._people.set([]);
+    this._dirty.set(false);
+    this._error.set(null);
+    this._loading.set(false);
   }
 
   /** Serialized `data/{world}.json` content, GM data included. */
@@ -245,7 +257,7 @@ export class TreeDataService {
   }
 
   private draftKey(world: string): string {
-    return `dynasty-tracker:people:${world}`;
+    return `player-site:people:${world}`;
   }
 
   private readDraft(world: string): Person[] | null {
@@ -299,7 +311,7 @@ export class TreeDataService {
   }
 
   addPerson(draft: Omit<Person, 'id'> & { id?: string }): Person {
-    const id = draft.id ?? this.nextId();
+    const id = draft.id ?? crypto.randomUUID();
     const person: Person = { ...draft, id };
     this.commit([...this._people(), person]);
     return person;
@@ -311,6 +323,17 @@ export class TreeDataService {
         person.id === id ? { ...person, ...changes, id } : person,
       ),
     );
+  }
+
+  /** Follows a renamed or moved house or nation. */
+  updateWhere(matches: (person: Person) => boolean, changes: Partial<Omit<Person, 'id'>>): void {
+    if (!this._people().some(matches)) return;
+    this.commit(this._people().map((person) => (matches(person) ? { ...person, ...changes } : person)));
+  }
+
+  /** Replaces everyone with the people from a backup, as an unsaved edit. */
+  importAll(people: Person[]): void {
+    this.commit(people);
   }
 
   /**
@@ -328,24 +351,17 @@ export class TreeDataService {
     );
   }
 
-  setVisibility(id: string, visibility: Visibility): void {
-    this.updatePerson(id, { visibility });
+  /** `alreadySaved`: the server has this change, so it doesn't count as an unsaved edit. */
+  setAudience(id: string, audience: Audience, alreadySaved = false): void {
+    const wasDirty = this._dirty();
+    this.updatePerson(id, audienceFields(audience));
+    if (alreadySaved && !wasDirty) this.markSaved(this.serialize());
   }
 
-  toggleVisibility(id: string): void {
-    const person = this.personById(id);
-    if (person === undefined) return;
-    this.setVisibility(id, person.visibility === 'known' ? 'hidden' : 'known');
-  }
-
-  setHideParentage(id: string, hideParentage: boolean): void {
-    this.updatePerson(id, { hideParentage });
-  }
-
-  toggleHideParentage(id: string): void {
-    const person = this.personById(id);
-    if (person === undefined) return;
-    this.setHideParentage(id, !person.hideParentage);
+  setParentageAudience(id: string, audience: Audience, alreadySaved = false): void {
+    const wasDirty = this._dirty();
+    this.updatePerson(id, parentageFields(audience));
+    if (alreadySaved && !wasDirty) this.markSaved(this.serialize());
   }
 
   updateGmNotes(id: string, gmNotes: GmNotes): void {
@@ -368,13 +384,6 @@ export class TreeDataService {
 
   nameFor(id: string): string {
     return this.displayPeople().find((person) => person.id === id)?.name ?? id;
-  }
-
-  private nextId(): string {
-    let counter = this._people().length + 1;
-    const taken = new Set(this._people().map((person) => person.id));
-    while (taken.has(`p${counter}`)) counter += 1;
-    return `p${counter}`;
   }
 }
 

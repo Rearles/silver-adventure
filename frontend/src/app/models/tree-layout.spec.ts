@@ -7,8 +7,8 @@ import { CARD_HEIGHT, CARD_WIDTH, ROW_HEIGHT, layoutTree } from './tree-layout';
 function person(overrides: Partial<Person> & Pick<Person, 'id'>): Person {
   return {
     name: overrides.id,
-    house: 'Valcrest',
-    nation: 'Astyria',
+    house: 'HouseC',
+    nation: 'NationA',
     isAlive: true,
     parentIds: [],
     spouseIds: [],
@@ -137,7 +137,7 @@ describe('layoutTree', () => {
     const projected = toPlayerPeople([
       person({ id: 'king' }),
       person({ id: 'bastard', parentIds: ['king'], hideParentage: true, generation: 1 }),
-    ]);
+    ], null);
     const layout = layoutTree(projected.map((p) => ({ person: p, tier: 'core' as const })));
 
     expect(layout.links.filter((link) => link.kind === 'parent')).toHaveLength(0);
@@ -184,10 +184,10 @@ describe('layoutTree', () => {
 
   it('carries the filter tier through onto the nodes', () => {
     const pool = [
-      person({ id: 'king', house: 'Valcrest' }),
-      person({ id: 'consort', house: 'Doryne', spouseIds: ['king'] }),
+      person({ id: 'king', house: 'HouseC' }),
+      person({ id: 'consort', house: 'HouseB', spouseIds: ['king'] }),
     ];
-    const layout = layoutTree(applyOverlapFilter(pool, { nations: [], houses: ['Valcrest'] }));
+    const layout = layoutTree(applyOverlapFilter(pool, { nations: [], houses: ['HouseC'] }));
     const tiers = new Map(layout.nodes.map((node) => [node.person.id, node.tier]));
 
     expect(tiers.get('king')).toBe('core');

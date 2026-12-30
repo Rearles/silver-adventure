@@ -1,19 +1,12 @@
 import { Component, computed, effect, inject, input, output } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import {
-  Crown,
-  FileText,
-  Flag,
-  Handshake,
-  LucideAngularModule,
-  Swords,
-  Target,
-  User,
-  X,
-} from 'lucide-angular';
-import { houseColor } from '../../models/house-colors';
+import { LucideAngularModule, X } from 'lucide-angular';
+import { audienceLabel, parentageAudience } from '../../models/audience';
+import { houseLabel } from '../../models/labels';
 import type { GmNotes } from '../../models/person';
+import { PlayersService } from '../../services/players.service';
 import { TreeDataService } from '../../services/tree-data.service';
+import { VisibilityDialogService } from '../../services/visibility-dialog.service';
 import { ViewModeService } from '../../services/view-mode.service';
 import { WikiText } from '../wiki-text/wiki-text';
 
@@ -28,7 +21,7 @@ function toList(raw: string): string[] {
 /**
  * GM-only prep panel for one person's `gmNotes`.
  *
- * The shell renders this component **only** in GM View, so in Player Preview it
+ * The shell renders this component **only** in GM View, so in Player View it
  * does not exist in the component tree or the DOM at all — its content is prep
  * material for the GM, not plot-secret content that might later be revealed. The
  * `isGmView` guard in the template is a second line of defence in case a future
@@ -45,24 +38,16 @@ export class GmDossier {
   private readonly viewMode = inject(ViewModeService);
   private readonly formBuilder = inject(FormBuilder);
 
-  readonly UserIcon = User;
-  readonly CrownIcon = Crown;
-  readonly HandshakeIcon = Handshake;
-  readonly SwordsIcon = Swords;
-  readonly TargetIcon = Target;
-  readonly FlagIcon = Flag;
-  readonly NotesIcon = FileText;
+  private readonly players = inject(PlayersService).players;
+  private readonly visibilityDialog = inject(VisibilityDialogService);
+
   readonly CloseIcon = X;
+  readonly houseLabel = houseLabel;
 
   readonly personId = input.required<string>();
   readonly closed = output<void>();
 
   readonly isGmView = this.viewMode.isGmView;
-
-  readonly houseColor = computed<string>(() => {
-    const subject = this.treeData.personById(this.personId());
-    return subject === undefined ? '#8a8272' : houseColor(subject.house);
-  });
 
   readonly form = this.formBuilder.nonNullable.group({
     personalityTraits: [''],
@@ -76,6 +61,15 @@ export class GmDossier {
   });
 
   readonly person = computed(() => this.treeData.personById(this.personId()));
+
+  readonly personLabel = computed(() => {
+    const person = this.person();
+    return person === undefined ? '' : audienceLabel(person, this.players());
+  });
+  readonly parentsLabel = computed(() => {
+    const person = this.person();
+    return person === undefined ? '' : audienceLabel(parentageAudience(person), this.players());
+  });
 
   constructor() {
     effect(() => {
@@ -145,10 +139,10 @@ export class GmDossier {
   }
 
   onToggleVisibility(): void {
-    this.treeData.toggleVisibility(this.personId());
+    this.visibilityDialog.open('person', this.personId());
   }
 
   onToggleHideParentage(): void {
-    this.treeData.toggleHideParentage(this.personId());
+    this.visibilityDialog.open('parents', this.personId());
   }
 }

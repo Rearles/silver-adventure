@@ -1,48 +1,65 @@
 import { Injectable, computed, signal } from '@angular/core';
 
-const STORAGE_KEY = 'dynasty-tracker:session-token';
+const STORAGE_KEY = 'player-site:session';
+
+interface Session {
+  token: string;
+  role: 'gm' | 'player';
+  name: string;
+}
 
 /**
- * Holds the GM's session token (see frontend/worker/auth.ts for how it's
- * issued) across the app and across reloads.
- *
- * Storing it client-side is a UX convenience only, not a security boundary —
- * anything read from here is re-verified by the Worker on every write, which
- * is the actual security boundary (see the plan's Notes: "Auth model"). This
- * service doesn't know or care whether the token it's holding still verifies;
- * a stale/expired one just gets a 401 back from the Worker, at which point
- * the caller clears it and re-prompts.
+ * Who is signed in on this browser. This only decides what to draw: the Worker checks
+ * the token on every request and decides what to send.
  */
 @Injectable({ providedIn: 'root' })
 export class SessionService {
-  private readonly _token = signal<string | null>(readStoredToken());
+  private readonly session = signal<Session | null>(readStored());
 
-  readonly token = this._token.asReadonly();
-  readonly isAuthenticated = computed<boolean>(() => this._token() !== null);
+  readonly token = computed(() => this.session()?.token ?? null);
+  readonly name = computed(() => this.session()?.name ?? '');
+  readonly isGm = computed(() => this.session()?.role === 'gm');
 
-  setToken(token: string): void {
-    this._token.set(token);
+  /** Returns a message to show, or null once signed in. */
+  async signIn(name: string, password: string): Promise<string | null> {
     try {
-      localStorage.setItem(STORAGE_KEY, token);
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, password }),
+      });
+      const body = (await response.json()) as Session & { error?: string };
+      if (!response.ok) return body.error ?? 'Could not sign in.';
+      this.set({ token: body.token, role: body.role, name: body.name });
+      return null;
     } catch {
-      // A full or unavailable localStorage just means the token won't
-      // survive a reload — the GM re-enters the password, no worse off.
+      return 'Could not reach the site. Check your connection and try again.';
+    }
+  }
+
+  set(session: Session): void {
+    this.session.set(session);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    } catch {
+      // Without storage, a reload just asks for the password again.
     }
   }
 
   clear(): void {
-    this._token.set(null);
+    this.session.set(null);
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
-      // Ignore.
+      // Nothing was stored.
     }
   }
 }
 
-function readStoredToken(): string | null {
+function readStored(): Session | null {
   try {
-    return localStorage.getItem(STORAGE_KEY);
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Session | null;
+    return typeof stored?.token === 'string' ? stored : null;
   } catch {
     return null;
   }

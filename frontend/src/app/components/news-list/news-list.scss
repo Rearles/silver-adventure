@@ -1,0 +1,48 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+header,
+footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+}
+
+ul {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 20px;
+  list-style: none;
+  border: solid var(--border);
+  border-width: 1px 0;
+}
+
+li + li {
+  border-top: 1px solid var(--border);
+}
+
+li button {
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+  font-size: 19px;
+  background: none;
+  border: 0;
+  padding: 8px 0;
+
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+
+span {
+  font-size: 15px;
+  font-style: italic;
+  color: var(--text-faint);
+}

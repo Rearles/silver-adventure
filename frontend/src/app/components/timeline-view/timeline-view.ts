@@ -6,7 +6,7 @@ import {
   type AbstractControl,
   type ValidationErrors,
 } from '@angular/forms';
-import { Eye, EyeOff, LucideAngularModule, Pencil, Trash2, type LucideIconData } from 'lucide-angular';
+import { Eye, EyeOff, LucideAngularModule, Pencil, Trash2 } from 'lucide-angular';
 import { DatePicker, type DatePartsValue } from '../date-picker/date-picker';
 import { WikiText } from '../wiki-text/wiki-text';
 import {
@@ -14,12 +14,18 @@ import {
   type DynastyEvent,
   type DynastyEventType,
 } from '../../models/dynasty-event';
-import type { Visibility } from '../../models/person';
-import { collectHouses } from '../../models/projection';
+import { type Audience, EVERYONE, audienceFields, audienceLabel, audienceMode } from '../../models/audience';
+import { houseLabel } from '../../models/labels';
+import { PlayersService } from '../../services/players.service';
+import { NewsService } from '../../services/news.service';
+import { VisibilityDialogService } from '../../services/visibility-dialog.service';
+import { type Versions, tidyVersions } from '../../models/versions';
+import { PlayerVersions } from '../player-versions/player-versions';
+import { VisibilityPicker } from '../visibility-picker/visibility-picker';
 import { TimelineDataService } from '../../services/timeline-data.service';
+import type { PlayerPerson } from '../../models/person';
 import { TreeDataService } from '../../services/tree-data.service';
 import { ViewModeService } from '../../services/view-mode.service';
-import { eventColor, eventIcon } from './event-visuals';
 
 interface EraGroup {
   era: string;
@@ -61,7 +67,7 @@ function chronologyValidator(group: AbstractControl): ValidationErrors | null {
  */
 @Component({
   selector: 'app-timeline-view',
-  imports: [LucideAngularModule, ReactiveFormsModule, DatePicker, WikiText],
+  imports: [PlayerVersions, VisibilityPicker, LucideAngularModule, ReactiveFormsModule, DatePicker, WikiText],
   templateUrl: './timeline-view.html',
   styleUrl: './timeline-view.scss',
 })
@@ -77,16 +83,8 @@ export class TimelineView {
   readonly TrashIcon = Trash2;
   readonly EditIcon = Pencil;
 
-  iconFor(type: DynastyEventType): LucideIconData {
-    return eventIcon(type);
-  }
-
   /** Distinguishes "no events exist yet" from "filters matched none". */
   readonly worldIsEmpty = computed<boolean>(() => this.timelineData.gmEvents().length === 0);
-
-  colorFor(type: DynastyEventType): string {
-    return eventColor(type);
-  }
 
   readonly isGmView = this.viewMode.isGmView;
   readonly selectedEventId = this.viewMode.selectedEventId;
@@ -94,6 +92,10 @@ export class TimelineView {
   readonly yearRange = this.viewMode.yearRange;
   readonly yearBounds = this.timelineData.yearBounds;
   readonly events = this.timelineData.filteredEvents;
+  private readonly players = inject(PlayersService).players;
+  readonly news = inject(NewsService);
+  private readonly visibilityDialog = inject(VisibilityDialogService);
+
   readonly hiddenCount = this.timelineData.hiddenCount;
   readonly error = this.timelineData.error;
 
@@ -128,7 +130,7 @@ export class TimelineView {
   readonly nationTagSearch = signal<string>('');
   readonly houseTagSearch = signal<string>('');
 
-  private readonly allHouses = computed<string[]>(() => collectHouses(this.treeData.gmPeople(), null));
+  private readonly allHouses = computed<string[]>(() => this.treeData.nationTree().flatMap(({ houses }) => houses));
 
   readonly nationTagResults = computed(() => {
     const chosen = new Set(this.eventNations());
@@ -147,6 +149,22 @@ export class TimelineView {
       .slice(0, 8);
   });
 
+  /** Each player's own text while the form is open. */
+  readonly versions = signal<Versions>({});
+  readonly versionCount = computed(() => Object.keys(tidyVersions(this.versions()) ?? {}).length);
+
+  /** Who sees the event in the open form. */
+  readonly audience = signal<Audience>(EVERYONE);
+  readonly houseLabel = houseLabel;
+
+  whoSees(event: DynastyEvent): string {
+    return audienceLabel(event, this.players());
+  }
+
+  hiddenFromAll(event: DynastyEvent): boolean {
+    return audienceMode(event, this.players()) === 'nobody';
+  }
+
   readonly addForm = this.formBuilder.nonNullable.group(
     {
       title: ['', [Validators.required]],
@@ -159,7 +177,6 @@ export class TimelineView {
       endYear: this.formBuilder.control<number | null>(null),
       era: [''],
       description: [''],
-      visibility: ['known' as Visibility],
     },
     { validators: chronologyValidator },
   );
@@ -168,7 +185,7 @@ export class TimelineView {
   readonly grouped = computed<EraGroup[]>(() => {
     const groups: EraGroup[] = [];
     for (const event of this.events()) {
-      const era = event.era ?? 'Undated';
+      const era = event.era ?? '';
       const last = groups.at(-1);
       if (last !== undefined && last.era === era) {
         last.events.push(event);
@@ -177,6 +194,14 @@ export class TimelineView {
       }
     }
     return groups;
+  });
+
+  /** The person tapped on the tree, as the current view sees them. */
+  readonly selectedPerson = computed(() => {
+    const pool: readonly PlayerPerson[] = this.isGmView()
+      ? this.treeData.gmPeople()
+      : this.treeData.playerPeople();
+    return pool.find((person) => person.id === this.selectedPersonId());
   });
 
   readonly selectedPersonName = computed<string | null>(() => {
@@ -223,7 +248,7 @@ export class TimelineView {
   }
 
   onToggleVisibility(event: DynastyEvent): void {
-    this.timelineData.toggleVisibility(event.id);
+    this.visibilityDialog.open('event', event.id);
   }
 
   onDelete(event: DynastyEvent): void {
@@ -282,8 +307,9 @@ export class TimelineView {
         endYear: null,
         era: '',
         description: '',
-        visibility: 'known',
       });
+      this.audience.set(EVERYONE);
+      this.versions.set({});
     }
   }
 
@@ -307,8 +333,9 @@ export class TimelineView {
       endYear: event.endYear ?? null,
       era: event.era ?? '',
       description: event.description ?? '',
-      visibility: event.visibility,
     });
+    this.audience.set(event);
+    this.versions.set({ ...event.versions });
     this.showAddForm.set(true);
   }
 
@@ -341,7 +368,8 @@ export class TimelineView {
       nations: this.eventNations(),
       houses: this.eventHouses(),
       relatedPersonIds: this.relatedPersonIds(),
-      visibility: value.visibility,
+      ...audienceFields(this.audience()),
+      versions: tidyVersions(this.versions()),
       era: value.era.trim() !== '' ? value.era.trim() : undefined,
       description: value.description.trim() !== '' ? value.description.trim() : undefined,
     };

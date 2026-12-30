@@ -1,54 +1,64 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env';
 
+const MAX_FAILURES = 8;
+const LOCKOUT_MS = 10 * 60 * 1000;
+
+interface Failures {
+  count: number;
+  until: number;
+}
+
 /**
- * One instance per world (keyed by world name, see index.ts). Holds no
- * durable state of its own — R2 is the source of truth for world data. This
- * DO's only job is relaying live updates: accept WebSocket connections from
- * open player tabs and broadcast to them when the Worker's write route
- * reports a change (via broadcast(), called as an RPC from index.ts).
+ * Two small jobs that need one shared place:
  *
- * Uses the Hibernation API (ctx.acceptWebSocket / ctx.getWebSockets()) rather
- * than manual in-memory socket bookkeeping in a field, so a table's worth of
- * idle-open tabs between sessions costs ~nothing — the DO can be evicted
- * from memory between messages without dropping the connection, and
- * getWebSockets() reflects the live set either way.
+ * - One instance per world tells open browsers that something was saved. It never
+ *   sends the content, because each player may see something different: every
+ *   browser fetches its own version with its own sign-in.
+ * - The `sign-in` instance counts wrong passwords.
  */
 export class WorldRoom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('Expected a WebSocket upgrade', { status: 426 });
     }
-    const pair = new WebSocketPair();
-    const [client, server] = Object.values(pair);
+    const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** RPC target from the Worker's write route (index.ts) after a successful R2 write. */
-  async broadcast(kind: 'people' | 'events' | 'lore', payload: string): Promise<void> {
-    const message = JSON.stringify({ kind, payload });
+  async announce(kind: 'people' | 'events' | 'lore' | 'nations'): Promise<void> {
     for (const socket of this.ctx.getWebSockets()) {
       try {
-        socket.send(message);
+        socket.send(JSON.stringify({ kind }));
       } catch {
-        // A socket that can't send is already gone; nothing further to do —
-        // getWebSockets() simply won't return it on the next broadcast.
+        // Already gone.
       }
     }
   }
 
-  // Hibernation API lifecycle hooks. This room is a broadcast-only relay —
-  // clients never send anything meaningful, and there's no per-socket state
-  // to clean up on close (getWebSockets() reflects the live set on its own)
-  // — so both are intentionally inert, present only because the runtime
-  // expects a handler once acceptWebSocket() is in use.
-  async webSocketMessage(_ws: WebSocket, _message: string | ArrayBuffer): Promise<void> {}
+  async isLockedOut(who: string): Promise<boolean> {
+    const failures = await this.ctx.storage.get<Failures>(who);
+    return failures !== undefined && failures.count >= MAX_FAILURES && failures.until > Date.now();
+  }
 
-  async webSocketClose(
-    _ws: WebSocket,
-    _code: number,
-    _reason: string,
-    _wasClean: boolean,
-  ): Promise<void> {}
+  async recordFailure(who: string): Promise<void> {
+    const failures = await this.ctx.storage.get<Failures>(who);
+    const count = failures !== undefined && failures.until > Date.now() ? failures.count + 1 : 1;
+    await this.ctx.storage.put<Failures>(who, { count, until: Date.now() + LOCKOUT_MS });
+    // Forget everything once nobody has failed for a while.
+    await this.ctx.storage.setAlarm(Date.now() + LOCKOUT_MS);
+  }
+
+  async clearFailures(who: string): Promise<void> {
+    await this.ctx.storage.delete(who);
+  }
+
+  async alarm(): Promise<void> {
+    await this.ctx.storage.deleteAll();
+  }
+
+  // Browsers only listen, but the runtime expects these handlers.
+  async webSocketMessage(): Promise<void> {}
+  async webSocketClose(): Promise<void> {}
 }

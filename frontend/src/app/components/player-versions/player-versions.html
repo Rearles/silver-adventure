@@ -1,0 +1,11 @@
+@for (player of players(); track player.id) {
+  <div class="field">
+    <label [for]="idPrefix() + player.id">{{ player.name }}'s version</label>
+    <textarea
+      [id]="idPrefix() + player.id"
+      [value]="versions()[player.id] ?? ''"
+      (input)="onInput(player.id, $any($event.target).value)"
+    ></textarea>
+  </div>
+}
+<p>A player reads their own version instead of {{ common() }}. Leave it blank and they read {{ common() }}.</p>

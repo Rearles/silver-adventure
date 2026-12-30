@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { type Audience, audienceFields } from '../models/audience';
 import type { LoreDoc } from '../models/lore-doc';
-import type { Visibility } from '../models/person';
 import { toPlayerLore } from '../models/projection';
 import type { WorldLoreFile } from '../models/world';
 import { SessionService } from './session.service';
@@ -43,7 +43,7 @@ export class LoreDataService {
 
   /** The player projection: hidden pages gone, cross-references scrubbed. */
   readonly playerLore = computed<LoreDoc[]>(() =>
-    toPlayerLore(this._lore(), this.treeData.gmPeople(), this.timelineData.gmEvents()),
+    toPlayerLore(this._lore(), this.treeData.gmPeople(), this.timelineData.gmEvents(), this.viewMode.viewingAs()),
   );
 
   readonly displayLore = computed<LoreDoc[]>(() =>
@@ -63,7 +63,8 @@ export class LoreDataService {
     this._error.set(null);
     this._world.set(world);
 
-    const draft = discardLocalEdits ? null : this.readDraft(world);
+    // Drafts hold GM data, so a player signing in on the same browser must not load one.
+    const draft = discardLocalEdits || !this.session.isGm() ? null : this.readDraft(world);
     if (draft !== null) {
       this._lore.set(draft);
       this._dirty.set(true);
@@ -72,15 +73,23 @@ export class LoreDataService {
       return;
     }
 
+    // If someone else signs in while this is loading, the answer is not for them.
+    const token = this.session.token();
     try {
       const response = await fetch(`/api/world/${encodeURIComponent(world)}/lore`, {
         cache: 'no-store',
         headers: this.authHeaders(),
       });
+      if (this.session.token() !== token) return;
+      if (response.status === 401) {
+        this.session.clear();
+        return;
+      }
       if (!response.ok) {
         throw new Error(`/api/world/${world}/lore responded ${response.status}`);
       }
       const parsed = (await response.json()) as WorldLoreFile;
+      if (this.session.token() !== token) return;
       if (!Array.isArray(parsed.lore)) {
         throw new Error(`/api/world/${world}/lore has no "lore" array`);
       }
@@ -90,7 +99,7 @@ export class LoreDataService {
     } catch (cause) {
       this._error.set(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      this._loading.set(false);
+      if (this.session.token() === token) this._loading.set(false);
     }
 
     this.connectLive(world);
@@ -140,37 +149,48 @@ export class LoreDataService {
     this.reconnectTimer = setTimeout(() => this.connectLive(world), delayMs);
   }
 
+  /** The message only says what was saved. Each browser fetches the version it may see. */
   private applyLivePush(raw: string, world: string): void {
-    if (this.session.isAuthenticated()) {
-      void this.refetchAuthenticated(world);
-      return;
-    }
-    try {
-      const message = JSON.parse(raw) as { kind?: string; payload?: string };
-      if (message.kind !== 'lore' || typeof message.payload !== 'string') return; // 'people'/'events' are the other services' concern
-      const parsed = JSON.parse(message.payload) as WorldLoreFile;
-      if (!Array.isArray(parsed.lore)) return;
-      this._lore.set(parsed.lore);
-      this._dirty.set(false);
-    } catch {
-      // Not worth a hard error — the next successful push, or a manual reload, corrects the view.
-    }
+    if (this.session.isGm() && (this._dirty() || !raw.includes('"lore"'))) return;
+    void this.refetch(world);
   }
 
-  private async refetchAuthenticated(world: string): Promise<void> {
+  private async refetch(world: string): Promise<void> {
+    // If someone else signs in while this is loading, the answer is not for them.
+    const token = this.session.token();
     try {
       const response = await fetch(`/api/world/${encodeURIComponent(world)}/lore`, {
         cache: 'no-store',
         headers: this.authHeaders(),
       });
+      if (this.session.token() !== token) return;
+      if (response.status === 401) this.session.clear();
       if (!response.ok) return;
-      const parsed = (await response.json()) as WorldLoreFile;
-      if (!Array.isArray(parsed.lore)) return;
-      this._lore.set(parsed.lore);
-      this._dirty.set(false);
+      const list = ((await response.json()) as Partial<WorldLoreFile>).lore;
+      // An edit made while this was loading wins.
+      if (Array.isArray(list) && !this._dirty() && this.session.token() === token) this._lore.set(list);
     } catch {
-      // Same philosophy as the parse failure above.
+      // The next save or reload catches up.
     }
+  }
+
+  /** Call after `saved` reached the server. Edits made since then stay unsaved. */
+  markSaved(saved: string): void {
+    if (this.serialize() !== saved) return;
+    this._dirty.set(false);
+    this.clearDraft(this._world());
+  }
+
+  /** Empties everything on sign-out. An unsaved GM draft stays in this browser. */
+  reset(): void {
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close();
+    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
+    this._lore.set([]);
+    this._dirty.set(false);
+    this._error.set(null);
+    this._loading.set(false);
   }
 
   serialize(): string {
@@ -183,7 +203,7 @@ export class LoreDataService {
   }
 
   private draftKey(world: string): string {
-    return `dynasty-tracker:lore:${world}`;
+    return `player-site:lore:${world}`;
   }
 
   private readDraft(world: string): LoreDoc[] | null {
@@ -229,10 +249,15 @@ export class LoreDataService {
   }
 
   addDoc(draft: Omit<LoreDoc, 'id'> & { id?: string }): LoreDoc {
-    const id = draft.id ?? this.nextId();
+    const id = draft.id ?? crypto.randomUUID();
     const doc: LoreDoc = { ...draft, id };
     this.commit([...this._lore(), doc]);
     return doc;
+  }
+
+  /** Replaces every page with the ones from a backup, as an unsaved edit. */
+  importAll(lore: LoreDoc[]): void {
+    this.commit(lore);
   }
 
   updateDoc(id: string, changes: Partial<Omit<LoreDoc, 'id'>>): void {
@@ -247,14 +272,11 @@ export class LoreDataService {
     );
   }
 
-  setVisibility(id: string, visibility: Visibility): void {
-    this.updateDoc(id, { visibility });
-  }
-
-  toggleVisibility(id: string): void {
-    const doc = this.docById(id);
-    if (doc === undefined) return;
-    this.setVisibility(id, doc.visibility === 'known' ? 'hidden' : 'known');
+  /** `alreadySaved`: the server has this change, so it doesn't count as an unsaved edit. */
+  setAudience(id: string, audience: Audience, alreadySaved = false): void {
+    const wasDirty = this._dirty();
+    this.updateDoc(id, audienceFields(audience));
+    if (alreadySaved && !wasDirty) this.markSaved(this.serialize());
   }
 
   /** Case-insensitive title search, used by the lore library list and the wiki-link resolver. */
@@ -269,12 +291,5 @@ export class LoreDataService {
   docByTitle(title: string): LoreDoc | undefined {
     const needle = title.trim().toLowerCase();
     return this.displayLore().find((doc) => doc.title.toLowerCase() === needle);
-  }
-
-  private nextId(): string {
-    let counter = this._lore().length + 1;
-    const taken = new Set(this._lore().map((doc) => doc.id));
-    while (taken.has(`l${counter}`)) counter += 1;
-    return `l${counter}`;
   }
 }

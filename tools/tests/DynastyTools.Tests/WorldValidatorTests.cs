@@ -8,8 +8,8 @@ public class WorldValidatorTests
     private static Person Person(
         string id,
         string? name = null,
-        string house = "Valcrest",
-        string nation = "Astyria",
+        string house = "HouseC",
+        string nation = "NationA",
         int generation = 0,
         string visibility = "known",
         bool isAlive = true,
@@ -270,7 +270,7 @@ public class WorldValidatorTests
         // The projection scrubs the id, but the title may still name them.
         var world = World(
             Person("p1"),
-            Person("secret", name: "Nyx", visibility: "hidden"));
+            Person("secret", name: "PersonE", visibility: "hidden"));
         var events = new WorldEventsFile
         {
             Events =
@@ -278,7 +278,7 @@ public class WorldValidatorTests
                 new DynastyEvent
                 {
                     Id = "e1",
-                    Title = "The birth of Nyx",
+                    Title = "The birth of PersonE",
                     Type = "birth",
                     Year = 1465,
                     RelatedPersonIds = ["p1", "secret"],
@@ -297,7 +297,7 @@ public class WorldValidatorTests
     {
         var world = World(
             Person("p1"),
-            Person("secret", name: "Nyx", visibility: "hidden"));
+            Person("secret", name: "PersonE", visibility: "hidden"));
         var events = new WorldEventsFile
         {
             Events =
@@ -305,7 +305,7 @@ public class WorldValidatorTests
                 new DynastyEvent
                 {
                     Id = "e1",
-                    Title = "The birth of Nyx",
+                    Title = "The birth of PersonE",
                     Type = "birth",
                     Year = 1465,
                     RelatedPersonIds = ["secret"],

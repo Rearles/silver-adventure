@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -6,8 +6,15 @@ import {
   type AbstractControl,
   type ValidationErrors,
 } from '@angular/forms';
-import type { Person, Visibility } from '../../models/person';
+import { type Audience, EVERYONE, audienceFields, parentageAudience, parentageFields } from '../../models/audience';
+import { houseLabel } from '../../models/labels';
+import type { Person } from '../../models/person';
+import { SILHOUETTES, silhouetteUrl } from '../../models/silhouettes';
+import { ViewModeService } from '../../services/view-mode.service';
 import { TreeDataService } from '../../services/tree-data.service';
+import { type Versions, tidyVersions } from '../../models/versions';
+import { PlayerVersions } from '../player-versions/player-versions';
+import { VisibilityPicker } from '../visibility-picker/visibility-picker';
 import { DatePicker, type DatePartsValue } from '../date-picker/date-picker';
 
 /** Collapses a (possibly partial) day/month/year into a single comparable number. */
@@ -42,11 +49,12 @@ function chronologyValidator(group: AbstractControl): ValidationErrors | null {
  */
 @Component({
   selector: 'app-person-form',
-  imports: [ReactiveFormsModule, DatePicker],
+  imports: [ReactiveFormsModule, DatePicker, PlayerVersions, VisibilityPicker],
   templateUrl: './person-form.html',
   styleUrl: './person-form.scss',
 })
 export class PersonForm {
+  private readonly viewMode = inject(ViewModeService);
   private readonly treeData = inject(TreeDataService);
   private readonly formBuilder = inject(FormBuilder);
 
@@ -70,13 +78,25 @@ export class PersonForm {
       isAlive: [true],
       generation: [0, [Validators.required]],
       successionOrder: this.formBuilder.control<number | null>(null),
+      silhouette: [''],
+      silhouetteFlipped: [false],
       notes: [''],
       tags: [''],
-      visibility: ['known' as Visibility],
-      hideParentage: [false],
     },
     { validators: chronologyValidator },
   );
+
+  /** Each player's version while the form is open, by player id. */
+  readonly bios = signal<Versions>({});
+
+  /** Who sees this person, and who sees their parents. */
+  readonly audience = signal<Audience>(EVERYONE);
+  readonly parentage = signal<Audience>(EVERYONE);
+  readonly houseLabel = houseLabel;
+  readonly nations = this.treeData.nationTree;
+
+  readonly silhouettes = SILHOUETTES;
+  readonly silhouetteUrl = silhouetteUrl;
 
   readonly parentIds = signal<string[]>([]);
   readonly spouseIds = signal<string[]>([]);
@@ -134,11 +154,14 @@ export class PersonForm {
         isAlive: person.isAlive,
         generation: person.generation,
         successionOrder: person.successionOrder ?? null,
+        silhouette: person.silhouette ?? '',
+        silhouetteFlipped: person.silhouetteFlipped ?? false,
         notes: person.notes ?? '',
         tags: (person.tags ?? []).join(', '),
-        visibility: person.visibility,
-        hideParentage: person.hideParentage,
       });
+      this.audience.set(person);
+      this.parentage.set(parentageAudience(person));
+      this.bios.set({ ...person.bios });
       this.parentIds.set([...person.parentIds]);
       this.spouseIds.set([...person.spouseIds]);
       this.parentSearch.set('');
@@ -147,10 +170,17 @@ export class PersonForm {
   }
 
   private resetForNew(): void {
+    // Starts in the nation and house being looked at, when it is just one.
+    const filter = untracked(this.viewMode.filter);
+    const tree = untracked(this.nations);
+    const house = filter.houses.length === 1 ? filter.houses[0] : '';
+    const nation =
+      tree.find(({ houses }) => houses.includes(house))?.name ??
+      (filter.nations.length === 1 ? filter.nations[0] : '');
     this.form.reset({
       name: '',
-      house: '',
-      nation: '',
+      house,
+      nation,
       title: '',
       birthDay: null,
       birthMonth: null,
@@ -161,15 +191,29 @@ export class PersonForm {
       isAlive: true,
       generation: 0,
       successionOrder: null,
+      silhouette: '',
+      silhouetteFlipped: false,
       notes: '',
       tags: '',
-      visibility: 'known',
-      hideParentage: false,
     });
+    this.audience.set(EVERYONE);
+    this.parentage.set(EVERYONE);
+    this.bios.set({});
     this.parentIds.set([]);
     this.spouseIds.set([]);
     this.parentSearch.set('');
     this.spouseSearch.set('');
+  }
+
+  housesOf(nation: string): string[] {
+    return this.nations().find(({ name }) => name === nation)?.houses ?? [];
+  }
+
+  /** A house from another nation can't stay chosen. A nation's only house is chosen for you. */
+  onNationChange(): void {
+    const { nation, house } = this.form.controls;
+    const houses = this.housesOf(nation.value);
+    if (!houses.includes(house.value)) house.setValue(houses.length === 1 ? houses[0] : '');
   }
 
   nameFor(id: string): string {
@@ -222,8 +266,8 @@ export class PersonForm {
       parentIds: this.parentIds(),
       spouseIds: this.spouseIds(),
       generation: value.generation,
-      visibility: value.visibility,
-      hideParentage: value.hideParentage,
+      ...audienceFields(this.audience()),
+      ...parentageFields(this.parentage()),
       ...(value.title.trim() !== '' ? { title: value.title.trim() } : {}),
       ...(value.birthYear !== null ? { birthYear: value.birthYear } : {}),
       ...(birthMonth !== null ? { birthMonth } : {}),
@@ -239,6 +283,11 @@ export class PersonForm {
     // key would leave the previous value in place instead of blanking it.
     const trimmedNotes = value.notes.trim();
     draft.notes = trimmedNotes !== '' ? trimmedNotes : undefined;
+
+    draft.bios = tidyVersions(this.bios());
+    // Same reason: picking "None" has to clear an earlier choice.
+    draft.silhouette = value.silhouette !== '' ? value.silhouette : undefined;
+    draft.silhouetteFlipped = value.silhouette !== '' && value.silhouetteFlipped ? true : undefined;
 
     const existingId = this.personId();
     if (existingId !== null) {

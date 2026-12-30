@@ -8,8 +8,8 @@ import { TimelineView } from './timeline-view';
 function person(overrides: Partial<Person> & Pick<Person, 'id'>): Omit<Person, 'id'> & { id: string } {
   return {
     name: overrides.id,
-    house: 'Milltree',
-    nation: 'Asha',
+    house: 'HouseD',
+    nation: 'NationC',
     isAlive: true,
     parentIds: [],
     spouseIds: [],
@@ -30,8 +30,8 @@ async function createTimelineView() {
   await TestBed.configureTestingModule({ imports: [TimelineView] }).compileComponents();
 
   const treeData = TestBed.inject(TreeDataService);
-  const p1 = treeData.addPerson(person({ id: 'p1', name: 'Connor Chambers' }));
-  const p2 = treeData.addPerson(person({ id: 'p2', name: 'Sarah Chambers' }));
+  const p1 = treeData.addPerson(person({ id: 'p1', name: 'PersonF' }));
+  const p2 = treeData.addPerson(person({ id: 'p2', name: 'PersonG' }));
 
   const fixture = TestBed.createComponent(TimelineView);
   fixture.detectChanges();
@@ -116,14 +116,14 @@ describe('TimelineView add/edit form', () => {
       const { component, timelineData } = await createTimelineView();
       component.onToggleAddForm();
       component.addForm.patchValue({ title: 'A treaty' });
-      component.addNationTag('Asha');
-      component.addNationTag('Ethos');
-      component.addHouseTag('Milltree');
+      component.addNationTag('NationC');
+      component.addNationTag('NationD');
+      component.addHouseTag('HouseD');
       component.onSubmitEvent();
 
       const [event] = timelineData.gmEvents();
-      expect(event.nations).toEqual(['Asha', 'Ethos']);
-      expect(event.houses).toEqual(['Milltree']);
+      expect(event.nations).toEqual(['NationC', 'NationD']);
+      expect(event.houses).toEqual(['HouseD']);
     });
   });
 
@@ -134,8 +134,8 @@ describe('TimelineView add/edit form', () => {
         title: 'Original title',
         type: 'other',
         startYear: 1700,
-        era: 'The Founding',
-        nations: ['Asha'],
+        era: 'EraA',
+        nations: ['NationC'],
         houses: [],
         relatedPersonIds: [p1.id],
         visibility: 'known',
@@ -144,7 +144,7 @@ describe('TimelineView add/edit form', () => {
       component.onEditEvent(original);
       expect(component.addForm.value.title).toBe('Original title');
       expect(component.relatedPersonIds()).toEqual([p1.id]);
-      expect(component.eventNations()).toEqual(['Asha']);
+      expect(component.eventNations()).toEqual(['NationC']);
 
       component.addForm.patchValue({ title: 'Renamed title' });
       component.onSubmitEvent();
@@ -159,7 +159,7 @@ describe('TimelineView add/edit form', () => {
         title: 'Has an era',
         type: 'other',
         startYear: 1700,
-        era: 'The Founding',
+        era: 'EraA',
         nations: [],
         houses: [],
         relatedPersonIds: [p1.id],

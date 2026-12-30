@@ -1,0 +1,63 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.top {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+p {
+  margin: 0 0 8px;
+}
+
+ul {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 20px;
+  list-style: none;
+}
+
+li {
+  padding: 12px 0;
+  font-size: 19px;
+
+  & + li {
+    border-top: 1px solid var(--border);
+  }
+
+  span {
+    font-size: 15px;
+    font-style: italic;
+    color: var(--text-faint);
+  }
+}
+
+.players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.everyone {
+  margin-left: auto;
+}
+
+.message {
+  margin: 0;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}

@@ -4,59 +4,85 @@
 
 .filter-bar {
   display: flex;
-  align-items: flex-start;
-  gap: 24px;
-  padding: 14px 20px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px 40px;
+  padding: 0 20px 14px;
+  border-bottom: 1px solid var(--text);
+  flex-wrap: wrap;
+}
+
+.group,
+.chips {
+  display: flex;
+  align-items: baseline;
+  gap: 2px 16px;
   flex-wrap: wrap;
 }
 
 .group-label {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-style: italic;
   color: var(--text-faint);
-  margin-bottom: 6px;
-}
-
-.chips {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.house-chip {
-  --house: #8a8272;
-
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.house-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--house);
-  flex: 0 0 auto;
-}
-
-.counts {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 14px 0 0 auto;
-  font-size: 12px;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.count-core {
-  color: var(--text-muted);
 }
 
 .count-adjacent {
-  color: var(--inlaw-note);
+  margin-left: 6px;
+}
+
+.counts {
+  margin: 0;
   font-style: italic;
+  color: var(--text-faint);
+}
+
+.combine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-style: italic;
+  color: var(--text-faint);
+
+  input {
+    width: auto;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+}
+
+/* Each list slides sideways, so many houses still take one line. */
+@media (max-width: 760px), (max-height: 520px) {
+  .filter-bar {
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0 20px;
+    padding: 0 12px 6px;
+  }
+
+  .group {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chips {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+
+    > * {
+      flex: none;
+    }
+  }
+}
+
+@media (max-height: 520px) {
+  .filter-bar {
+    flex-wrap: nowrap;
+  }
+
+  .counts {
+    white-space: nowrap;
+  }
 }

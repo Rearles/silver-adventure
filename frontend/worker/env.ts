@@ -1,14 +1,15 @@
 import type { WorldRoom } from './world-room';
 
 /**
- * Cloudflare bindings available to the Worker (index.ts) and the WorldRoom
- * Durable Object (world-room.ts). Populated via frontend/wrangler.jsonc
- * (WORLD_BUCKET, WORLD_ROOM) and `wrangler secret put` (GM_PASSWORD,
- * SESSION_SECRET — never committed, never present in client-shipped code).
+ * Settings available to the Worker. The bindings and PLAYERS come from
+ * wrangler.jsonc. GM_PASSWORD and SESSION_SECRET are set with `wrangler secret put`
+ * and must never be committed.
  */
 export interface Env {
   WORLD_BUCKET: R2Bucket;
   WORLD_ROOM: DurableObjectNamespace<WorldRoom>;
   GM_PASSWORD: string;
   SESSION_SECRET: string;
+  /** Comma-separated names of the players to start with. */
+  PLAYERS?: string;
 }

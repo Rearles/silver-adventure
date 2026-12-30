@@ -1,226 +1,288 @@
+import { STARTING_NATIONS } from './starting-nations';
+import { type Audience, type SharedKind, audienceFields, parentageFields } from '../src/app/models/audience';
 import type { DynastyEvent } from '../src/app/models/dynasty-event';
 import type { LoreDoc } from '../src/app/models/lore-doc';
+import { fingerprints } from '../src/app/models/news';
 import type { Person } from '../src/app/models/person';
 import { toPlayerEvents, toPlayerLore, toPlayerPeople } from '../src/app/models/projection';
-import type { WorldEventsFile, WorldLoreFile, WorldPeopleFile } from '../src/app/models/world';
 import type { Env } from './env';
-import { checkPassword, issueSessionToken, verifySessionToken } from './auth';
+import {
+  GM_SUBJECT,
+  checkGmPassword,
+  checkPlayerPassword,
+  gmVersion,
+  issueSessionToken,
+  readSessionToken,
+} from './auth';
+import { markSeen, readNews } from './news';
+import { findByName, readPlayers, removePlayer, savePlayer, toPlayerInfo } from './players';
 import { WorldRoom } from './world-room';
 
-// wrangler's durable_objects binding resolves `class_name` against an export
-// of this module (the file `main` in wrangler.jsonc points at) — re-export it
-// here even though world-room.ts is where it's defined.
+// wrangler looks for the Durable Object class among this module's exports.
 export { WorldRoom };
 
-const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
+/** Who is asking. Every answer about the world depends on this. */
+type Viewer = { role: 'gm' } | { role: 'player'; playerId: string };
 
-/** R2 object keys mirror the git filenames they replace, 1:1. */
-function peopleKey(world: string): string {
-  return `${world}.json`;
-}
-function eventsKey(world: string): string {
-  return `${world}-events.json`;
-}
-function loreKey(world: string): string {
-  return `${world}-lore.json`;
+type WorldKind = 'people' | 'events' | 'lore' | 'nations';
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
 }
 
 function jsonError(status: number, error: string): Response {
-  return new Response(JSON.stringify({ error }), { status, headers: JSON_HEADERS });
+  return json({ error }, status);
 }
 
-/** True only for a request carrying a currently-valid GM session token. Never throws. */
-async function isAuthenticated(request: Request, env: Env): Promise<boolean> {
+/** The signed-in GM or player behind a request, or null. */
+async function identify(request: Request, env: Env): Promise<Viewer | null> {
   const header = request.headers.get('Authorization') ?? '';
-  const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
-  return token !== '' && (await verifySessionToken(token, env));
+  if (!header.startsWith('Bearer ')) return null;
+  const session = await readSessionToken(header.slice('Bearer '.length), env);
+  if (session === null) return null;
+
+  if (session.sub === GM_SUBJECT) {
+    return session.version === (await gmVersion(env)) ? { role: 'gm' } : null;
+  }
+  // Looked up each time, so removing a player or changing a password works at once.
+  const player = (await readPlayers(env)).find(({ id }) => id === session.sub);
+  return player?.login !== undefined && player.login.version === session.version
+    ? { role: 'player', playerId: player.id }
+    : null;
 }
 
-async function readR2Json<T>(env: Env, key: string): Promise<T | null> {
-  const object = await env.WORLD_BUCKET.get(key);
-  if (object === null) return null;
+async function readBody(request: Request): Promise<Record<string, unknown> | null> {
   try {
-    return JSON.parse(await object.text()) as T;
+    const body: unknown = await request.json();
+    return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
   } catch {
     return null;
   }
 }
 
+/** POST /api/auth: a name and password in, a session out. */
+async function handleSignIn(request: Request, env: Env): Promise<Response> {
+  if (!env.SESSION_SECRET || !env.GM_PASSWORD) return jsonError(500, 'The site has not been set up yet.');
+
+  const body = await readBody(request);
+  if (typeof body?.['name'] !== 'string' || typeof body['password'] !== 'string') {
+    return jsonError(400, 'Enter a name and password.');
+  }
+  const name = body['name'].trim().toLowerCase().slice(0, 60);
+  const password = body['password'].slice(0, 200);
+
+  // Per connection and name: players at one table share a connection.
+  const who = `${request.headers.get('CF-Connecting-IP') ?? 'local'}|${name}`;
+  const guard = env.WORLD_ROOM.get(env.WORLD_ROOM.idFromName('sign-in'));
+  if (await guard.isLockedOut(who)) {
+    return jsonError(429, 'Too many wrong passwords. Wait ten minutes and try again.');
+  }
+
+  let session: { sub: string; version: string; name: string } | null = null;
+  if (name === GM_SUBJECT) {
+    if (await checkGmPassword(password, env)) {
+      session = { sub: GM_SUBJECT, version: await gmVersion(env), name: 'GM' };
+    }
+  } else {
+    const player = findByName(await readPlayers(env), name);
+    if (player?.login !== undefined && (await checkPlayerPassword(password, player.login, env))) {
+      session = { sub: player.id, version: player.login.version, name: player.name };
+    }
+  }
+
+  if (session === null) {
+    await guard.recordFailure(who);
+    return jsonError(401, 'That name and password do not match.');
+  }
+  await guard.clearFailures(who);
+  return json({
+    token: await issueSessionToken(session.sub, session.version, env),
+    role: session.sub === GM_SUBJECT ? 'gm' : 'player',
+    name: session.name,
+  });
+}
+
+/** /api/players: the GM's list of logins. */
+async function handlePlayers(request: Request, env: Env, id: string | undefined): Promise<Response> {
+  if (request.method === 'POST' && id === undefined) {
+    const body = await readBody(request);
+    if (typeof body?.['name'] !== 'string') return jsonError(400, 'Enter a name.');
+    const error = await savePlayer(
+      {
+        id: typeof body['id'] === 'string' ? body['id'] : null,
+        name: body['name'],
+        password: typeof body['password'] === 'string' ? body['password'] : '',
+      },
+      env,
+    );
+    if (error !== null) return jsonError(400, error);
+  } else if (request.method === 'DELETE' && id !== undefined) {
+    await removePlayer(id, env);
+  } else if (request.method !== 'GET' || id !== undefined) {
+    return jsonError(405, 'not allowed');
+  }
+  return json({ players: (await readPlayers(env)).map(toPlayerInfo) });
+}
+
+const FILE_SUFFIX: Readonly<Record<WorldKind, string>> = {
+  people: '.json',
+  events: '-events.json',
+  lore: '-lore.json',
+  nations: '-nations.json',
+};
+
 /**
- * GET /api/world/:world — public, but only ever returns the raw GM data (hidden
- * people, gmNotes included) to a request carrying a valid GM session token.
- * Everyone else gets the same `toPlayerPeople` projection the app applies
- * client-side for Player View — the Worker is the actual trust boundary; the
- * client-side view toggle is UX on top of it, not the enforcement point.
+ * The bucket also holds the world of the site this one replaced, under other names. The
+ * folder keeps the two apart, so none of the old content can be read here.
  */
-async function readPeople(request: Request, env: Env, world: string): Promise<Response> {
-  const people = (await readR2Json<WorldPeopleFile>(env, peopleKey(world)))?.people ?? [];
-  if (await isAuthenticated(request, env)) {
-    return new Response(JSON.stringify({ people }), { status: 200, headers: JSON_HEADERS });
-  }
-  const projected: WorldPeopleFile = { people: toPlayerPeople(people) };
-  return new Response(JSON.stringify(projected), { status: 200, headers: JSON_HEADERS });
+const fileKey = (world: string, kind: WorldKind): string => `player-site/${world}${FILE_SUFFIX[kind]}`;
+
+async function readList<T>(env: Env, world: string, kind: WorldKind): Promise<T[]> {
+  const stored = await env.WORLD_BUCKET.get(fileKey(world, kind));
+  if (stored === null) return (kind === 'nations' ? STARTING_NATIONS : []) as T[];
+  return ((JSON.parse(await stored.text()) as Record<string, T[] | undefined>)[kind] ?? []) as T[];
 }
 
-/** GET /api/world/:world/events — same GM-vs-player split as readPeople, via toPlayerEvents. */
-async function readEvents(request: Request, env: Env, world: string): Promise<Response> {
-  const events = (await readR2Json<WorldEventsFile>(env, eventsKey(world)))?.events ?? [];
-  if (await isAuthenticated(request, env)) {
-    return new Response(JSON.stringify({ events }), { status: 200, headers: JSON_HEADERS });
-  }
-  // toPlayerEvents needs to know who's visible, to scrub relatedPersonIds —
-  // the same reason TimelineDataService's player projection reads people too.
-  const people = (await readR2Json<WorldPeopleFile>(env, peopleKey(world)))?.people ?? [];
-  const projected: WorldEventsFile = { events: toPlayerEvents(events, people) };
-  return new Response(JSON.stringify(projected), { status: 200, headers: JSON_HEADERS });
+/**
+ * GET /api/world/:world[/events|/lore|/nations]. The GM gets everything. A player gets only
+ * what is theirs: anything hidden from them, and every other player's biographies, are
+ * removed here, before sending.
+ */
+async function readWorld(env: Env, world: string, kind: WorldKind, viewer: Viewer): Promise<Response> {
+  if (viewer.role === 'gm') return json({ [kind]: await readList(env, world, kind) });
+
+  // A house without anyone the player knows is the GM's business.
+  if (kind === 'nations') return json({ nations: [] });
+
+  const people = await readList<Person>(env, world, 'people');
+  if (kind === 'people') return json({ people: toPlayerPeople(people, viewer.playerId) });
+
+  const events = await readList<DynastyEvent>(env, world, 'events');
+  if (kind === 'events') return json({ events: toPlayerEvents(events, people, viewer.playerId) });
+
+  const lore = await readList<LoreDoc>(env, world, 'lore');
+  return json({ lore: toPlayerLore(lore, people, events, viewer.playerId) });
 }
 
-/** GET /api/world/:world/lore — same GM-vs-player split, via toPlayerLore. Needs both people and events, to scrub cross-references to either. */
-async function readLore(request: Request, env: Env, world: string): Promise<Response> {
-  const lore = (await readR2Json<WorldLoreFile>(env, loreKey(world)))?.lore ?? [];
-  if (await isAuthenticated(request, env)) {
-    return new Response(JSON.stringify({ lore }), { status: 200, headers: JSON_HEADERS });
-  }
-  const people = (await readR2Json<WorldPeopleFile>(env, peopleKey(world)))?.people ?? [];
-  const events = (await readR2Json<WorldEventsFile>(env, eventsKey(world)))?.events ?? [];
-  const projected: WorldLoreFile = { lore: toPlayerLore(lore, people, events) };
-  return new Response(JSON.stringify(projected), { status: 200, headers: JSON_HEADERS });
+async function saveList(env: Env, world: string, kind: WorldKind, text: string): Promise<void> {
+  await env.WORLD_BUCKET.put(fileKey(world, kind), text, {
+    httpMetadata: { contentType: 'application/json' },
+  });
+  await env.WORLD_ROOM.get(env.WORLD_ROOM.idFromName(world)).announce(kind);
 }
 
-/** POST /api/auth — { password } in, { token } out. The real security boundary: */
-async function handleAuth(request: Request, env: Env): Promise<Response> {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonError(400, 'invalid JSON body');
-  }
-
-  const password =
-    typeof body === 'object' && body !== null && 'password' in body
-      ? (body as { password: unknown }).password
-      : undefined;
-
-  if (typeof password !== 'string' || !(await checkPassword(password, env))) {
-    return jsonError(401, 'invalid password');
-  }
-
-  const token = await issueSessionToken(env);
-  return new Response(JSON.stringify({ token }), { status: 200, headers: JSON_HEADERS });
-}
-
-/** Requires a valid `Authorization: Bearer <token>` header. Returns an error Response to short-circuit with, or null if authorized. */
-async function requireSession(request: Request, env: Env): Promise<Response | null> {
-  const header = request.headers.get('Authorization') ?? '';
-  const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
-  if (token === '' || !(await verifySessionToken(token, env))) {
-    return jsonError(401, 'missing or invalid session token');
-  }
-  return null;
-}
-
-type WorldKind = 'people' | 'events' | 'lore';
-
-/** Shallow shape check — just enough to catch a malformed body before it lands in R2. */
-function hasArrayField(value: unknown, field: string): boolean {
-  return typeof value === 'object' && value !== null && Array.isArray((value as Record<string, unknown>)[field]);
-}
-
-/** POST /api/world/:world (people) and POST /api/world/:world/events — authenticated write to R2 + DO notify. */
-async function handleWriteWorld(request: Request, env: Env, world: string, kind: WorldKind): Promise<Response> {
-  const unauthorized = await requireSession(request, env);
-  if (unauthorized !== null) return unauthorized;
-
+async function writeWorld(request: Request, env: Env, world: string, kind: WorldKind): Promise<Response> {
   const text = await request.text();
-  let parsed: unknown;
+  let list: unknown;
   try {
-    parsed = JSON.parse(text);
+    list = (JSON.parse(text) as Record<string, unknown> | null)?.[kind];
   } catch {
     return jsonError(400, 'invalid JSON body');
   }
-  const field = kind === 'people' ? 'people' : kind === 'events' ? 'events' : 'lore';
-  if (!hasArrayField(parsed, field)) {
-    return jsonError(400, `expected { ${field}: [...] }`);
-  }
+  if (!Array.isArray(list)) return jsonError(400, `expected { ${kind}: [...] }`);
 
-  const key = kind === 'people' ? peopleKey(world) : kind === 'events' ? eventsKey(world) : loreKey(world);
-  await env.WORLD_BUCKET.put(key, text, { httpMetadata: { contentType: 'application/json' } });
-
-  const stub = env.WORLD_ROOM.get(env.WORLD_ROOM.idFromName(world));
-  await stub.broadcast(kind, await playerFilteredBroadcast(kind, parsed, env, world));
-
-  return new Response(JSON.stringify({ ok: true }), { status: 200, headers: JSON_HEADERS });
+  await saveList(env, world, kind, text);
+  return json({ ok: true });
 }
 
-/**
- * The DO only ever relays this — never the raw `text` just written — so an
- * open tab with no GM session (any player's) never receives hidden people or
- * gmNotes over the WebSocket either, the same trust boundary as the GET
- * routes above. A GM's own tab detects its own push and re-fetches the real
- * data with its session token instead of trusting the broadcast payload —
- * see `TreeDataService`/`TimelineDataService`'s `applyLivePush`.
- */
-async function playerFilteredBroadcast(kind: WorldKind, parsed: unknown, env: Env, world: string): Promise<string> {
-  if (kind === 'people') {
-    const people = (parsed as WorldPeopleFile).people as Person[];
-    return JSON.stringify({ people: toPlayerPeople(people) } satisfies WorldPeopleFile);
-  }
-  if (kind === 'events') {
-    const events = (parsed as WorldEventsFile).events as DynastyEvent[];
-    const people = (await readR2Json<WorldPeopleFile>(env, peopleKey(world)))?.people ?? [];
-    return JSON.stringify({ events: toPlayerEvents(events, people) } satisfies WorldEventsFile);
-  }
-  const lore = (parsed as WorldLoreFile).lore as LoreDoc[];
-  const people = (await readR2Json<WorldPeopleFile>(env, peopleKey(world)))?.people ?? [];
-  const events = (await readR2Json<WorldEventsFile>(env, eventsKey(world)))?.events ?? [];
-  return JSON.stringify({ lore: toPlayerLore(lore, people, events) } satisfies WorldLoreFile);
-}
+const LIST_OF: Readonly<Record<SharedKind, WorldKind>> = {
+  person: 'people',
+  parents: 'people',
+  event: 'events',
+  lore: 'lore',
+};
 
 /**
- * Worker entry point for the "age-of-aether-campaign" live API. Route bodies
- * are filled in across plan steps:
- *  - GET  /api/world/:world           — read people from R2 (public read, GM-vs-player projected) [done]
- *  - GET  /api/world/:world/events    — read events from R2 (public read, GM-vs-player projected) [done]
- *  - GET  /api/world/:world/lore      — read lore from R2 (public read, GM-vs-player projected)   [done]
- *  - POST /api/auth                   — check GM_PASSWORD, issue a session token [done]
- *  - POST /api/world/:world           — authenticated write to R2 + notify the DO [done]
- *  - POST /api/world/:world/events    — same, for events                         [done]
- *  - POST /api/world/:world/lore      — same, for lore                           [done]
- *  - GET  /api/world/:world/live      — WebSocket upgrade, relayed via WorldRoom  [done]
+ * POST /api/world/:world/audience: sets who sees one thing, and nothing else, so the GM can
+ * reveal something mid-game without saving edits that aren't finished.
  */
+async function setAudience(request: Request, env: Env, world: string): Promise<Response> {
+  const body = await readBody(request);
+  const kind = body?.['kind'] as SharedKind;
+  const audience = body?.['audience'] as Partial<Audience> | null | undefined;
+  const players = audience?.visibleTo ?? [];
+  if (
+    !Object.hasOwn(LIST_OF, String(kind)) ||
+    (audience?.visibility !== 'known' && audience?.visibility !== 'hidden') ||
+    !Array.isArray(players) ||
+    !players.every((id) => typeof id === 'string')
+  ) {
+    return jsonError(400, 'That did not work. Try again.');
+  }
+
+  const chosen: Audience = { visibility: audience.visibility, visibleTo: players };
+  const list = await readList<{ id: string }>(env, world, LIST_OF[kind]);
+  const at = list.findIndex(({ id }) => id === body?.['id']);
+  if (at === -1) return jsonError(404, 'Save your changes first, then reveal it.');
+  list[at] = { ...list[at], ...(kind === 'parents' ? parentageFields(chosen) : audienceFields(chosen)) };
+  await saveList(env, world, LIST_OF[kind], JSON.stringify({ [LIST_OF[kind]]: list }));
+  return json({ ok: true });
+}
+
+/** GET /api/world/:world/news: what is new to this player. POST: what they have now seen. */
+async function handleNews(request: Request, env: Env, world: string, playerId: string): Promise<Response> {
+  const [people, events, lore] = await Promise.all([
+    readList<Person>(env, world, 'people'),
+    readList<DynastyEvent>(env, world, 'events'),
+    readList<LoreDoc>(env, world, 'lore'),
+  ]);
+  const now = fingerprints(
+    toPlayerPeople(people, playerId),
+    toPlayerEvents(events, people, playerId),
+    toPlayerLore(lore, people, events, playerId),
+  );
+  if (request.method === 'GET') return json({ news: await readNews(env, world, playerId, now) });
+
+  const seen = (await readBody(request))?.['seen'];
+  if (seen !== null && !Array.isArray(seen)) return jsonError(400, 'expected { seen: [...] }');
+  await markSeen(env, world, playerId, now, seen === null ? null : seen.map(String));
+  return json({ ok: true });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    const segments = url.pathname.split('/').filter((segment) => segment !== '');
+    const [api, area, rawName, part, extra] = new URL(request.url).pathname.split('/').slice(1);
+    if (api !== 'api' || extra !== undefined) return new Response('Not found', { status: 404 });
 
-    if (request.method === 'POST' && segments.length === 2 && segments[0] === 'api' && segments[1] === 'auth') {
-      return handleAuth(request, env);
+    if (area === 'auth' && rawName === undefined && request.method === 'POST') {
+      return handleSignIn(request, env);
     }
 
-    if (segments[0] === 'api' && segments[1] === 'world' && segments[2] !== undefined) {
-      const world = decodeURIComponent(segments[2]);
-
-      if (segments.length === 3) {
-        if (request.method === 'GET') return readPeople(request, env, world);
-        if (request.method === 'POST') return handleWriteWorld(request, env, world, 'people');
-      }
-      if (segments.length === 4 && segments[3] === 'events') {
-        if (request.method === 'GET') return readEvents(request, env, world);
-        if (request.method === 'POST') return handleWriteWorld(request, env, world, 'events');
-      }
-      if (segments.length === 4 && segments[3] === 'lore') {
-        if (request.method === 'GET') return readLore(request, env, world);
-        if (request.method === 'POST') return handleWriteWorld(request, env, world, 'lore');
-      }
-      // WebSocket upgrades can't go through DO RPC (broadcast()) — they need
-      // a real fetch() to the stub, which is what returns the 101 response
-      // carrying the client end of the socket pair back through the Worker.
-      if (segments.length === 4 && segments[3] === 'live' && request.method === 'GET') {
-        const stub = env.WORLD_ROOM.get(env.WORLD_ROOM.idFromName(world));
-        return stub.fetch(request);
-      }
+    // Says only that something was saved, so it needs no sign-in.
+    if (area === 'world' && rawName && part === 'live' && request.method === 'GET') {
+      return env.WORLD_ROOM.get(env.WORLD_ROOM.idFromName(decodeURIComponent(rawName))).fetch(request);
     }
 
+    const viewer = await identify(request, env);
+    if (viewer === null) return jsonError(401, 'Sign in first.');
+
+    if (area === 'players' && part === undefined) {
+      if (viewer.role !== 'gm') return jsonError(403, 'Only the GM can do that.');
+      return handlePlayers(request, env, rawName === undefined ? undefined : decodeURIComponent(rawName));
+    }
+
+    if (area === 'world' && rawName && part === 'audience' && request.method === 'POST') {
+      if (viewer.role !== 'gm') return jsonError(403, 'Only the GM can do that.');
+      return setAudience(request, env, decodeURIComponent(rawName));
+    }
+
+    if (area === 'world' && rawName && part === 'news' && (request.method === 'GET' || request.method === 'POST')) {
+      if (viewer.role === 'gm') return json({ news: [] });
+      return handleNews(request, env, decodeURIComponent(rawName), viewer.playerId);
+    }
+
+    if (area === 'world' && rawName && (part === undefined || part === 'events' || part === 'lore' || part === 'nations')) {
+      const world = decodeURIComponent(rawName);
+      const kind: WorldKind = part ?? 'people';
+      if (request.method === 'GET') return readWorld(env, world, kind, viewer);
+      if (request.method === 'POST') {
+        if (viewer.role !== 'gm') return jsonError(403, 'Only the GM can do that.');
+        return writeWorld(request, env, world, kind);
+      }
+    }
     return new Response('Not found', { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

@@ -12,11 +12,15 @@ import {
 } from '@angular/core';
 import { layoutTree } from '../../models/tree-layout';
 import { TreeDataService } from '../../services/tree-data.service';
+import { NewsService } from '../../services/news.service';
+import { VisibilityDialogService } from '../../services/visibility-dialog.service';
 import { ViewModeService } from '../../services/view-mode.service';
 import { PersonCard } from '../person-card/person-card';
 
 /** Zoomed all the way out, the smallest cards' text should stay legible; zoomed all the way in, a single card should still fit the viewport comfortably. */
-export const MIN_SCALE = 0.4;
+export const MIN_SCALE = 0.2;
+/** A phone opens the tree no smaller than this, so names can be read straight away. */
+const MIN_OPENING_SCALE = 0.6;
 export const MAX_SCALE = 2.5;
 /** Step applied per wheel notch or per click of the zoom buttons. */
 export const SCALE_STEP = 0.08;
@@ -44,6 +48,8 @@ function clampScale(value: number): number {
   styleUrl: './tree-view.scss',
 })
 export class TreeView {
+  readonly news = inject(NewsService);
+  readonly visibilityDialog = inject(VisibilityDialogService);
   private readonly treeData = inject(TreeDataService);
   private readonly viewMode = inject(ViewModeService);
   private readonly injector = inject(Injector);
@@ -87,6 +93,10 @@ export class TreeView {
     moved: boolean;
   } | null = null;
 
+  /** Fingers or pointers currently down, by pointer id. Two of them pinch. */
+  private readonly pointers = new Map<number, { x: number; y: number }>();
+  private pinch: { distance: number; scale: number; canvasX: number; canvasY: number } | null = null;
+
   /** True only while a drag has actually moved past the threshold — drives the grab/grabbing cursor. */
   private readonly _isDragging = signal<boolean>(false);
   readonly isDragging = this._isDragging.asReadonly();
@@ -95,6 +105,17 @@ export class TreeView {
   private suppressNextSelect = false;
 
   constructor() {
+    // Opens a tree wider than the screen zoomed out a little, and centred, once.
+    let opened = false;
+    effect(() => {
+      const { nodes, width } = this.layout();
+      const host = this.scroller()?.nativeElement;
+      if (opened || nodes.length === 0 || host === undefined || host.clientWidth === 0) return;
+      opened = true;
+      const scale = Math.max(MIN_OPENING_SCALE, Math.min(1, host.clientWidth / width));
+      this.applyScale(scale, width / 2, 0, host.clientWidth / 2, 0);
+    });
+
     // Timeline → tree: centre the first person an event refers to. Also
     // re-centres whenever `scale()` changes while a highlight is active,
     // since `target.x/y/width/height` come from `layoutTree()` in unscaled
@@ -161,6 +182,12 @@ export class TreeView {
    */
   onPointerDown(event: PointerEvent): void {
     if (event.button !== 0) return;
+    if (event.isPrimary) this.pointers.clear();
+    this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (this.pointers.size === 2) {
+      this.startPinch();
+      return;
+    }
     if ((event.target as HTMLElement | null)?.closest('button')) return;
     const host = this.scroller()?.nativeElement;
     if (host === undefined) return;
@@ -173,11 +200,18 @@ export class TreeView {
       startScrollTop: host.scrollTop,
       moved: false,
     };
-    host.setPointerCapture(event.pointerId);
+    this.suppressNextSelect = false;
   }
 
   /** Below the drag threshold this is a no-op, so a plain click still reaches `onSelect` untouched. */
   onPointerMove(event: PointerEvent): void {
+    if (this.pointers.has(event.pointerId)) {
+      this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    if (this.pinch !== null) {
+      this.movePinch(this.pinch);
+      return;
+    }
     const drag = this.dragState;
     const host = this.scroller()?.nativeElement;
     if (drag === null || host === undefined || event.pointerId !== drag.pointerId) return;
@@ -186,7 +220,11 @@ export class TreeView {
     const dy = event.clientY - drag.startY;
     if (!drag.moved && Math.hypot(dx, dy) < TreeView.DRAG_THRESHOLD) return;
 
-    drag.moved = true;
+    if (!drag.moved) {
+      drag.moved = true;
+      // Only now: capturing on press would send a plain click to the scroller, not the card.
+      host.setPointerCapture(event.pointerId);
+    }
     this._isDragging.set(true);
     host.scrollLeft = drag.startScrollLeft - dx;
     host.scrollTop = drag.startScrollTop - dy;
@@ -194,13 +232,53 @@ export class TreeView {
 
   /** Ends the gesture; a real drag arms `suppressNextSelect` so the trailing click doesn't also select a card. */
   onPointerUp(event: PointerEvent): void {
+    this.pointers.delete(event.pointerId);
+    if (this.pinch !== null) {
+      this.pinch = null;
+      this.suppressNextSelect = true;
+      return;
+    }
     const drag = this.dragState;
     if (drag === null || event.pointerId !== drag.pointerId) return;
 
     if (drag.moved) this.suppressNextSelect = true;
-    this.scroller()?.nativeElement.releasePointerCapture(event.pointerId);
+    if (drag.moved) this.scroller()?.nativeElement.releasePointerCapture(event.pointerId);
     this.dragState = null;
     this._isDragging.set(false);
+  }
+
+  /** Where the two fingers are, relative to the scroller, and how far apart. */
+  private pinchGeometry(host: HTMLElement): { x: number; y: number; distance: number } {
+    const [a, b] = [...this.pointers.values()];
+    const rect = host.getBoundingClientRect();
+    return {
+      x: (a.x + b.x) / 2 - rect.left,
+      y: (a.y + b.y) / 2 - rect.top,
+      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    };
+  }
+
+  private startPinch(): void {
+    const host = this.scroller()?.nativeElement;
+    if (host === undefined) return;
+    this.dragState = null;
+    this._isDragging.set(false);
+    const { x, y, distance } = this.pinchGeometry(host);
+    const scale = this._scale();
+    this.pinch = {
+      distance,
+      scale,
+      canvasX: (host.scrollLeft + x) / scale,
+      canvasY: (host.scrollTop + y) / scale,
+    };
+  }
+
+  /** Keeps the spot first pinched under the fingers, so a pinch pans as well. */
+  private movePinch(pinch: NonNullable<TreeView['pinch']>): void {
+    const host = this.scroller()?.nativeElement;
+    if (host === undefined || this.pointers.size < 2) return;
+    const { x, y, distance } = this.pinchGeometry(host);
+    this.applyScale(clampScale((pinch.scale * distance) / pinch.distance), pinch.canvasX, pinch.canvasY, x, y);
   }
 
   /**
@@ -242,6 +320,15 @@ export class TreeView {
     this.zoomTo(1, host.clientWidth / 2, host.clientHeight / 2);
   }
 
+  /** Shows the whole tree at once, as far as the smallest zoom allows. */
+  fitAll(): void {
+    const host = this.scroller()?.nativeElement;
+    if (host === undefined) return;
+    const { width, height } = this.layout();
+    const scale = clampScale(Math.min(1, host.clientWidth / width, host.clientHeight / height));
+    this.applyScale(scale, width / 2, height / 2, host.clientWidth / 2, host.clientHeight / 2);
+  }
+
   private zoomByStep(direction: 1 | -1): void {
     const host = this.scroller()?.nativeElement;
     if (host === undefined) return;
@@ -266,6 +353,19 @@ export class TreeView {
     const canvasX = (host.scrollLeft + anchorViewportX) / previousScale;
     const canvasY = (host.scrollTop + anchorViewportY) / previousScale;
 
+    this.applyScale(nextScale, canvasX, canvasY, anchorViewportX, anchorViewportY);
+  }
+
+  /** Sets the zoom so that one canvas point sits at one spot in the viewport. */
+  private applyScale(
+    nextScale: number,
+    canvasX: number,
+    canvasY: number,
+    anchorViewportX: number,
+    anchorViewportY: number,
+  ): void {
+    const host = this.scroller()?.nativeElement;
+    if (host === undefined) return;
     this._scale.set(nextScale);
 
     // The sizer's width/height (and thus the scrollable range) only reflect
@@ -278,13 +378,5 @@ export class TreeView {
       },
       { injector: this.injector },
     );
-  }
-
-  onToggleVisibility(personId: string): void {
-    this.treeData.toggleVisibility(personId);
-  }
-
-  onToggleHideParentage(personId: string): void {
-    this.treeData.toggleHideParentage(personId);
   }
 }

@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace DynastyTools.Models;
 
 /// <summary>
@@ -43,6 +46,10 @@ public sealed class Person
     public string Visibility { get; set; } = "known";
     public bool HideParentage { get; set; }
     public GmNotes? GmNotes { get; set; }
+
+    /// <summary>Fields only the site uses, kept so that saving through the tools can't lose them.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? SiteFields { get; set; }
 }
 
 /// <summary>Shape of <c>data/{world}.json</c>.</summary>

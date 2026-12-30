@@ -18,8 +18,8 @@ p {
   padding: 0;
   margin: 0;
   font: inherit;
-  color: var(--gold);
-  border-bottom: 1px dotted var(--gold);
+  color: var(--accent);
+  border-bottom: 1px dotted var(--accent);
   cursor: pointer;
 
   &:hover,
@@ -35,7 +35,7 @@ p {
 
   &:hover,
   &:focus-visible {
-    color: var(--inlaw-note);
-    border-bottom-color: var(--inlaw-note);
+    color: var(--note);
+    border-bottom-color: var(--note);
   }
 }

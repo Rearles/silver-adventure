@@ -1,7 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { type Audience, audienceFields } from '../models/audience';
 import type { DynastyEvent } from '../models/dynasty-event';
 import { toPlayerEvents } from '../models/projection';
-import type { WorldEventsFile } from '../models/world';
+import { type WorldEventsFile, matchesFilter } from '../models/world';
 import { SessionService } from './session.service';
 import { DEFAULT_WORLD, TreeDataService } from './tree-data.service';
 import { ViewModeService } from './view-mode.service';
@@ -42,7 +43,7 @@ export class TimelineDataService {
 
   /** Player projection: hidden events removed, related ids scrubbed. */
   readonly playerEvents = computed<DynastyEvent[]>(() =>
-    toPlayerEvents(this._events(), this.treeData.gmPeople()),
+    toPlayerEvents(this._events(), this.treeData.gmPeople(), this.viewMode.viewingAs()),
   );
 
   readonly displayEvents = computed<DynastyEvent[]>(() =>
@@ -57,9 +58,9 @@ export class TimelineDataService {
    * Events after the nation/house filter, the year range, and any person
    * selection made in the tree.
    *
-   * The nation/house test mirrors the tree's overlap rule (union match — see
-   * `WorldFilter`): an event counts if *any* of its own `nations`/`houses` tags
-   * is in the selected sets *or* if it involves anyone in the filtered people
+   * The nation/house test mirrors the tree's overlap rule (see
+   * `matchesFilter`): an event counts if *any* of its own `nations`/`houses` tags
+   * is selected *or* if it involves anyone in the filtered people
    * set, so a cross-house wedding stays on the timeline for both houses.
    * Range/sort anchor on `startYear` only — `endYear` (when present) doesn't
    * currently widen the range match.
@@ -83,10 +84,12 @@ export class TimelineDataService {
 
         if (filter.nations.length === 0 && filter.houses.length === 0) return true;
 
-        const ownMatch =
-          event.nations.some((nation) => filter.nations.includes(nation)) ||
-          event.houses.some((house) => filter.houses.includes(house));
-        if (ownMatch) return true;
+        // An event about a house is also about the nation it belongs to.
+        const nations = this.treeData
+          .nationTree()
+          .filter(({ name, houses }) => event.nations.includes(name) || event.houses.some((h) => houses.includes(h)))
+          .map(({ name }) => name);
+        if (matchesFilter(filter, [...event.nations, ...nations], event.houses)) return true;
 
         return event.relatedPersonIds.some((id) => peopleInScope.has(id));
       })
@@ -111,7 +114,8 @@ export class TimelineDataService {
     this._error.set(null);
     this._world.set(world);
 
-    const draft = discardLocalEdits ? null : this.readDraft(world);
+    // Drafts hold GM data, so a player signing in on the same browser must not load one.
+    const draft = discardLocalEdits || !this.session.isGm() ? null : this.readDraft(world);
     if (draft !== null) {
       this._events.set(draft);
       this._dirty.set(true);
@@ -120,15 +124,23 @@ export class TimelineDataService {
       return;
     }
 
+    // If someone else signs in while this is loading, the answer is not for them.
+    const token = this.session.token();
     try {
       const response = await fetch(`/api/world/${encodeURIComponent(world)}/events`, {
         cache: 'no-store',
         headers: this.authHeaders(),
       });
+      if (this.session.token() !== token) return;
+      if (response.status === 401) {
+        this.session.clear();
+        return;
+      }
       if (!response.ok) {
         throw new Error(`/api/world/${world}/events responded ${response.status}`);
       }
       const parsed = (await response.json()) as WorldEventsFile;
+      if (this.session.token() !== token) return;
       if (!Array.isArray(parsed.events)) {
         throw new Error(`/api/world/${world}/events has no "events" array`);
       }
@@ -138,7 +150,7 @@ export class TimelineDataService {
     } catch (cause) {
       this._error.set(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      this._loading.set(false);
+      if (this.session.token() === token) this._loading.set(false);
     }
 
     this.connectLive(world);
@@ -190,43 +202,48 @@ export class TimelineDataService {
     this.reconnectTimer = setTimeout(() => this.connectLive(world), delayMs);
   }
 
-  /**
-   * The pushed payload is always the player-filtered projection (see
-   * frontend/worker/index.ts) — a GM tab re-fetches with its session token
-   * instead of applying it directly, mirroring TreeDataService.applyLivePush.
-   */
+  /** The message only says what was saved. Each browser fetches the version it may see. */
   private applyLivePush(raw: string, world: string): void {
-    if (this.session.isAuthenticated()) {
-      void this.refetchAuthenticated(world);
-      return;
-    }
-    try {
-      const message = JSON.parse(raw) as { kind?: string; payload?: string };
-      if (message.kind !== 'events' || typeof message.payload !== 'string') return; // 'people' is TreeDataService's concern
-      const parsed = JSON.parse(message.payload) as WorldEventsFile;
-      if (!Array.isArray(parsed.events)) return;
-      this._events.set(parsed.events);
-      this._dirty.set(false);
-    } catch {
-      // A malformed push isn't worth surfacing as a hard error.
-    }
+    if (this.session.isGm() && (this._dirty() || !raw.includes('"events"'))) return;
+    void this.refetch(world);
   }
 
-  /** GM-only refresh triggered by a live push: re-fetches the real (unfiltered) events with the held session token. */
-  private async refetchAuthenticated(world: string): Promise<void> {
+  private async refetch(world: string): Promise<void> {
+    // If someone else signs in while this is loading, the answer is not for them.
+    const token = this.session.token();
     try {
       const response = await fetch(`/api/world/${encodeURIComponent(world)}/events`, {
         cache: 'no-store',
         headers: this.authHeaders(),
       });
-      if (!response.ok) return; // an expired token surfaces properly on the next explicit write instead
-      const parsed = (await response.json()) as WorldEventsFile;
-      if (!Array.isArray(parsed.events)) return;
-      this._events.set(parsed.events);
-      this._dirty.set(false);
+      if (this.session.token() !== token) return;
+      if (response.status === 401) this.session.clear();
+      if (!response.ok) return;
+      const list = ((await response.json()) as Partial<WorldEventsFile>).events;
+      // An edit made while this was loading wins.
+      if (Array.isArray(list) && !this._dirty() && this.session.token() === token) this._events.set(list);
     } catch {
-      // Same philosophy as the parse failure above — not worth a hard error.
+      // The next save or reload catches up.
     }
+  }
+
+  /** Call after `saved` reached the server. Edits made since then stay unsaved. */
+  markSaved(saved: string): void {
+    if (this.serialize() !== saved) return;
+    this._dirty.set(false);
+    this.clearDraft(this._world());
+  }
+
+  /** Empties everything on sign-out. An unsaved GM draft stays in this browser. */
+  reset(): void {
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close();
+    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
+    this._events.set([]);
+    this._dirty.set(false);
+    this._error.set(null);
+    this._loading.set(false);
   }
 
   serialize(): string {
@@ -239,7 +256,7 @@ export class TimelineDataService {
   }
 
   private draftKey(world: string): string {
-    return `dynasty-tracker:events:${world}`;
+    return `player-site:events:${world}`;
   }
 
   private readDraft(world: string): DynastyEvent[] | null {
@@ -287,7 +304,7 @@ export class TimelineDataService {
   }
 
   addEvent(draft: Omit<DynastyEvent, 'id'> & { id?: string }): DynastyEvent {
-    const id = draft.id ?? this.nextId();
+    const id = draft.id ?? crypto.randomUUID();
     const event: DynastyEvent = { ...draft, id };
     this.commit([...this._events(), event]);
     return event;
@@ -303,12 +320,24 @@ export class TimelineDataService {
     this.commit(this._events().filter((event) => event.id !== id));
   }
 
-  toggleVisibility(id: string): void {
-    const event = this.eventById(id);
-    if (event === undefined) return;
-    this.updateEvent(id, {
-      visibility: event.visibility === 'known' ? 'hidden' : 'known',
-    });
+  /** `alreadySaved`: the server has this change, so it doesn't count as an unsaved edit. */
+  setAudience(id: string, audience: Audience, alreadySaved = false): void {
+    const wasDirty = this._dirty();
+    this.updateEvent(id, audienceFields(audience));
+    if (alreadySaved && !wasDirty) this.markSaved(this.serialize());
+  }
+
+  /** Follows a renamed house or nation. */
+  renameTag(kind: 'houses' | 'nations', from: string, to: string): void {
+    if (!this._events().some((event) => event[kind].includes(from))) return;
+    this.commit(
+      this._events().map((event) => ({ ...event, [kind]: event[kind].map((tag) => (tag === from ? to : tag)) })),
+    );
+  }
+
+  /** Replaces every event with the ones from a backup, as an unsaved edit. */
+  importAll(events: DynastyEvent[]): void {
+    this.commit(events);
   }
 
   /** Drops a deleted person's id from every event that referenced them. */
@@ -319,12 +348,5 @@ export class TimelineDataService {
         relatedPersonIds: event.relatedPersonIds.filter((id) => id !== personId),
       })),
     );
-  }
-
-  private nextId(): string {
-    let counter = this._events().length + 1;
-    const taken = new Set(this._events().map((event) => event.id));
-    while (taken.has(`e${counter}`)) counter += 1;
-    return `e${counter}`;
   }
 }

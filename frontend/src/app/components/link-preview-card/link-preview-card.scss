@@ -12,36 +12,20 @@
   padding: 12px 14px;
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-panel);
-  font-size: 12px;
+  font-size: 15px;
   color: var(--text);
-  animation: preview-in 0.1s ease-out;
-}
-
-@keyframes preview-in {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .eyebrow {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--gold);
+  font-size: 14px;
+  color: var(--accent);
   margin-bottom: 2px;
 }
 
 h3 {
   margin: 0 0 6px;
-  font-size: 15px;
-  font-family: var(--font-display);
+  font-size: 18px;
+  font-family: inherit;
 }
 
 .meta {
@@ -50,7 +34,6 @@ h3 {
 }
 
 .meta.empty {
-  font-style: italic;
   color: var(--text-faint);
 }
 
@@ -61,5 +44,5 @@ app-wiki-text {
 }
 
 .btn-sm {
-  font-size: 11px;
+  font-size: 14px;
 }

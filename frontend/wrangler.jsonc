@@ -1,5 +1,7 @@
 {
-  // Cloudflare Workers deploy config for the "age-of-aether-campaign" project.
+  // Cloudflare Workers deploy config. The name and bucket are those of the site this
+  // one replaced, so it keeps that site's address and its GM_PASSWORD and SESSION_SECRET.
+  // The old saved world stays in the bucket, unread (see fileKey in worker/index.ts).
   // Static assets (the Angular build output) are served directly and take
   // priority by default; any request that doesn't match a built file (e.g.
   // everything under /api/*) falls through to the Worker script below. Paths
@@ -19,9 +21,11 @@
       "bucket_name": "age-of-aether-world-data"
     }
   ],
-  // WorldRoom relays live WebSocket broadcasts; it holds no durable state of
-  // its own (R2 is authoritative), so it only needs the free-plan-eligible
-  // SQLite storage backend (new_sqlite_classes, not new_classes).
+  "vars": {
+    // Only the names the player list starts with. The GM can rename, add or remove
+    // players and sets every password on the site itself, never here.
+    "PLAYERS": "Seraf,Winnie,Bex,Luna"
+  },
   "durable_objects": {
     "bindings": [
       {

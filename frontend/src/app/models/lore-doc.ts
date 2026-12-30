@@ -1,7 +1,7 @@
 import type { Visibility } from './person';
 
 /**
- * `organization` pages are Houses/Nations/factions — the "House of Milltree"
+ * `organization` pages are Houses/Nations/factions — the "HouseD"
  * style article the hover-preview screenshot is modelled on. `topic` pages
  * are everything else with no existing record of its own: a war, a fire, a
  * famine, a kidnapping. Both shapes are otherwise identical (single markdown
@@ -35,10 +35,14 @@ export interface LoreDoc {
    subjectName?: string;
   /** Single markdown body, wiki-article style. May itself contain `[[Wiki Link]]` tokens. */
   body: string;
+  /** Each player's own version of `body`, by player id. Never sent to players. */
+  versions?: Record<string, string>;
   /** Manually curated, same spirit as `DynastyEvent.relatedPersonIds` — surfaced as "Related" links on the page even if the body prose doesn't happen to mention them. */
   relatedPersonIds: string[];
   relatedEventIds: string[];
   relatedLoreIds: string[];
   /** Same meaning as on `Person`/`DynastyEvent`: a `hidden` lore page (GM-only secret history) never reaches the player projection, even via a `[[Wiki Link]]`. */
   visibility: Visibility;
+  /** When hidden, the players who see it anyway. Never sent to players. */
+  visibleTo?: string[];
 }

@@ -15,26 +15,40 @@
       </div>
       <div class="field grow">
         <label for="pf-title">Title</label>
-        <input id="pf-title" formControlName="title" placeholder="Queen Aurelia I" />
+        <input id="pf-title" formControlName="title" />
       </div>
     </div>
 
     <div class="row">
       <div class="field grow">
-        <label for="pf-house">House *</label>
-        <input id="pf-house" formControlName="house" autocomplete="off" />
-        @if (form.controls.house.touched && form.controls.house.invalid) {
-          <span class="error-text">A house is required.</span>
-        }
-      </div>
-      <div class="field grow">
         <label for="pf-nation">Nation *</label>
-        <input id="pf-nation" formControlName="nation" autocomplete="off" />
+        <select id="pf-nation" formControlName="nation" (change)="onNationChange()">
+          <option value="" disabled>Choose a nation</option>
+          @for (nation of nations(); track nation.name) {
+            <option [value]="nation.name">{{ nation.name }}</option>
+          }
+        </select>
         @if (form.controls.nation.touched && form.controls.nation.invalid) {
           <span class="error-text">A nation is required.</span>
         }
       </div>
+      <div class="field grow">
+        <label for="pf-house">House *</label>
+        <select id="pf-house" formControlName="house">
+          <option value="" disabled>Choose a house</option>
+          @for (house of housesOf(form.controls.nation.value); track house) {
+            <option [value]="house">{{ houseLabel(house) }}</option>
+          }
+        </select>
+        @if (form.controls.house.touched && form.controls.house.invalid) {
+          <span class="error-text">A house is required.</span>
+        }
+      </div>
     </div>
+
+    @if (nations().length === 0) {
+      <p class="hint">There are no nations or houses yet. Close this and add them with the Houses button first.</p>
+    }
 
     <div class="row">
       <div class="field">
@@ -81,6 +95,31 @@
       <span>Living</span>
     </label>
 
+    <fieldset class="silhouettes">
+      <legend>Silhouette</legend>
+      <div class="silhouette-grid">
+        <label class="silhouette">
+          <input type="radio" formControlName="silhouette" value="" />
+          <span>None</span>
+        </label>
+        @for (option of silhouettes; track option.id) {
+          <label class="silhouette">
+            <input type="radio" formControlName="silhouette" [value]="option.id" />
+            <img
+              [src]="silhouetteUrl(option.id)"
+              [class.flipped]="form.controls.silhouetteFlipped.value"
+              [alt]="option.label"
+              loading="lazy"
+            />
+          </label>
+        }
+      </div>
+      <label class="check">
+        <input type="checkbox" formControlName="silhouetteFlipped" />
+        <span>Face the other way</span>
+      </label>
+    </fieldset>
+
     <!-- ── Parent picker ──────────────────────────────────────────────── -->
     <div class="field">
       <label for="pf-parent-search">Parents (up to 2)</label>
@@ -109,7 +148,7 @@
               <li>
                 <button type="button" (click)="addParent(candidate.id)">
                   <span class="r-name">{{ candidate.name }}</span>
-                  <span class="r-meta">{{ candidate.house }} · gen {{ candidate.generation }}</span>
+                  <span class="r-meta">{{ houseLabel(candidate.house) }} · gen {{ candidate.generation }}</span>
                 </button>
               </li>
             }
@@ -145,7 +184,7 @@
             <li>
               <button type="button" (click)="addSpouse(candidate.id)">
                 <span class="r-name">{{ candidate.name }}</span>
-                <span class="r-meta">{{ candidate.house }} · gen {{ candidate.generation }}</span>
+                <span class="r-meta">{{ houseLabel(candidate.house) }} · gen {{ candidate.generation }}</span>
               </button>
             </li>
           }
@@ -154,29 +193,36 @@
     </div>
 
     <div class="field">
-      <label for="pf-tags">Tags (comma separated)</label>
-      <input id="pf-tags" formControlName="tags" placeholder="monarch, heir" />
+      <label for="pf-tags">Tags, only you see these (comma separated)</label>
+      <input id="pf-tags" formControlName="tags" />
     </div>
 
-    <div class="field">
-      <label for="pf-notes">Notes (player-visible)</label>
-      <textarea id="pf-notes" formControlName="notes"></textarea>
-    </div>
-
-    <fieldset class="visibility">
-      <legend>Player visibility</legend>
+    <fieldset class="biography">
+      <legend>Biography</legend>
       <div class="field">
-        <label for="pf-visibility">Exists in player view</label>
-        <select id="pf-visibility" formControlName="visibility">
-          <option value="known">Known — players see this person</option>
-          <option value="hidden">Hidden — absent from Player Preview</option>
-        </select>
+        <label for="pf-notes">What everyone knows</label>
+        <textarea id="pf-notes" formControlName="notes"></textarea>
       </div>
-      <label class="check">
-        <input type="checkbox" formControlName="hideParentage" />
-        <span>Hide parentage — visible, but players do not see who the parents are</span>
-      </label>
+      <app-player-versions
+        idPrefix="pf-bio-"
+        common="what everyone knows"
+        [versions]="bios()"
+        (versionsChange)="bios.set($event)"
+      />
     </fieldset>
+
+    <app-visibility-picker
+      legend="Who sees this person"
+      [audience]="audience()"
+      (audienceChange)="audience.set($event)"
+    />
+    @if (parentIds().length > 0) {
+      <app-visibility-picker
+        legend="Who sees their parents"
+        [audience]="parentage()"
+        (audienceChange)="parentage.set($event)"
+      />
+    }
   </div>
 
   <footer class="form-footer">

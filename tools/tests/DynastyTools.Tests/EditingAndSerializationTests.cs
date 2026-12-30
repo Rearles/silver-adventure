@@ -10,9 +10,9 @@ public class BulkEditorTests
     {
         People =
         [
-            new Person { Id = "p1", Name = "Aldric", House = "Valcrest", Nation = "Astyria", Generation = 0 },
-            new Person { Id = "p2", Name = "Seraphine", House = "Doryne", Nation = "Meruvia", Generation = 0 },
-            new Person { Id = "p3", Name = "Rowan", House = "Valcrest", Nation = "Astyria", Generation = 1, Tags = ["monarch"] },
+            new Person { Id = "p1", Name = "PersonC", House = "HouseC", Nation = "NationA", Generation = 0 },
+            new Person { Id = "p2", Name = "PersonD", House = "HouseB", Nation = "NationB", Generation = 0 },
+            new Person { Id = "p3", Name = "PersonA", House = "HouseC", Nation = "NationA", Generation = 1, Tags = ["monarch"] },
         ],
     };
 
@@ -23,13 +23,13 @@ public class BulkEditorTests
 
         var result = BulkEditor.Apply(
             world,
-            new BulkEditSelector(House: "Valcrest"),
+            new BulkEditSelector(House: "HouseC"),
             new Dictionary<string, string> { ["visibility"] = "hidden" });
 
         Assert.Equal(2, result.Matched);
         Assert.Equal("hidden", world.People.Single(p => p.Id == "p1").Visibility);
         Assert.Equal("hidden", world.People.Single(p => p.Id == "p3").Visibility);
-        // The Doryne consort is untouched.
+        // The HouseB consort is untouched.
         Assert.Equal("known", world.People.Single(p => p.Id == "p2").Visibility);
     }
 
@@ -40,7 +40,7 @@ public class BulkEditorTests
 
         var result = BulkEditor.Apply(
             world,
-            new BulkEditSelector(House: "Valcrest", Generation: 1),
+            new BulkEditSelector(House: "HouseC", Generation: 1),
             new Dictionary<string, string> { ["title"] = "King" });
 
         Assert.Equal(1, result.Matched);
@@ -55,10 +55,10 @@ public class BulkEditorTests
         var result = BulkEditor.Apply(
             world,
             new BulkEditSelector(Ids: ["p2"]),
-            new Dictionary<string, string> { ["nation"] = "Astyria" });
+            new Dictionary<string, string> { ["nation"] = "NationA" });
 
         Assert.Equal(1, result.Matched);
-        Assert.Equal("Astyria", world.People.Single(p => p.Id == "p2").Nation);
+        Assert.Equal("NationA", world.People.Single(p => p.Id == "p2").Nation);
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public class BulkEditorTests
 
         var result = BulkEditor.Apply(
             world,
-            new BulkEditSelector(House: "Valcrest"),
+            new BulkEditSelector(House: "HouseC"),
             new Dictionary<string, string> { ["hairColour"] = "red" });
 
         Assert.NotEmpty(result.Problems);
@@ -122,7 +122,7 @@ public class BulkEditorTests
 
         var result = BulkEditor.Apply(
             world,
-            new BulkEditSelector(House: "Valcrest"),
+            new BulkEditSelector(House: "HouseC"),
             new Dictionary<string, string> { ["visibility"] = "maybe" });
 
         Assert.NotEmpty(result.Problems);
@@ -134,11 +134,11 @@ public class BulkEditorTests
     {
         var world = World();
 
-        // p1 is already in Valcrest, so setting it again is not a change.
+        // p1 is already in HouseC, so setting it again is not a change.
         var result = BulkEditor.Apply(
             world,
             new BulkEditSelector(Ids: ["p1"]),
-            new Dictionary<string, string> { ["house"] = "Valcrest" });
+            new Dictionary<string, string> { ["house"] = "HouseC" });
 
         Assert.Equal(1, result.Matched);
         Assert.Empty(result.Changes);
@@ -152,7 +152,7 @@ public class BulkEditorTests
         var result = BulkEditor.Apply(
             world,
             new BulkEditSelector(),
-            new Dictionary<string, string> { ["nation"] = "Astyria" });
+            new Dictionary<string, string> { ["nation"] = "NationA" });
 
         Assert.Equal(3, result.Matched);
         // The CLI requires --all before it will pass an empty selector through.
@@ -185,9 +185,9 @@ public class WorldJsonTests
                 new Person
                 {
                     Id = "p1",
-                    Name = "Rowan",
-                    House = "Valcrest",
-                    Nation = "Astyria",
+                    Name = "PersonA",
+                    House = "HouseC",
+                    Nation = "NationA",
                     Generation = 1,
                     IsAlive = true,
                     Visibility = "known",
@@ -214,9 +214,9 @@ public class WorldJsonTests
               "people": [
                 {
                   "id": "p1",
-                  "name": "Rowan",
-                  "house": "Valcrest",
-                  "nation": "Astyria",
+                  "name": "PersonA",
+                  "house": "HouseC",
+                  "nation": "NationA",
                   "isAlive": false,
                   "parentIds": ["a", "b"],
                   "spouseIds": [],
@@ -232,7 +232,7 @@ public class WorldJsonTests
         var file = System.Text.Json.JsonSerializer.Deserialize<WorldPeopleFile>(json, WorldJson.Options);
 
         var person = Assert.Single(file!.People);
-        Assert.Equal("Rowan", person.Name);
+        Assert.Equal("PersonA", person.Name);
         Assert.Equal(["a", "b"], person.ParentIds);
         Assert.Equal("hidden", person.Visibility);
         Assert.True(person.HideParentage);
@@ -247,9 +247,9 @@ public class WorldJsonTests
               "people": [
                 {
                   "id": "p1",
-                  "name": "Rowan",
-                  "house": "Valcrest",
-                  "nation": "Astyria",
+                  "name": "PersonA",
+                  "house": "HouseC",
+                  "nation": "NationA",
                   "isAlive": false,
                   "parentIds": [],
                   "spouseIds": [],
@@ -275,7 +275,7 @@ public class WorldJsonTests
     {
         var file = new WorldPeopleFile
         {
-            People = [new Person { Id = "p1", Name = "Étienne d'Or", House = "Valcrest", Nation = "Astyria" }],
+            People = [new Person { Id = "p1", Name = "Étienne d'Or", House = "HouseC", Nation = "NationA" }],
         };
 
         var json = WorldJson.SerializePeople(file);

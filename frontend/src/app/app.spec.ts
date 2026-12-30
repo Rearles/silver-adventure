@@ -1,12 +1,13 @@
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
+import { SILHOUETTES, silhouetteUrl } from './models/silhouettes';
 import { SessionService } from './services/session.service';
 import { ViewModeService } from './services/view-mode.service';
 
 /**
  * Integration tests for the one guarantee the whole app exists to provide:
- * nothing GM-only may reach the DOM in Player Preview.
+ * nothing GM-only may reach the DOM in Player View.
  *
  * These drive the real component tree against a stubbed `fetch`, so they cover the
  * template gating rather than just the projection functions.
@@ -20,23 +21,27 @@ const worldPeople = {
   people: [
     {
       id: 'p1',
-      name: 'Rowan Valcrest',
-      house: 'Valcrest',
-      nation: 'Astyria',
+      name: 'PersonA HouseC',
+      house: 'HouseC',
+      nation: 'NationA',
       title: 'King',
+      silhouette: SILHOUETTES[0].id,
+      silhouetteFlipped: true,
       isAlive: false,
       parentIds: [],
       spouseIds: [],
       generation: 0,
       visibility: 'known',
       hideParentage: false,
+      notes: 'COMMON',
+      bios: { a: 'FOR-A' },
       gmNotes: { secrets: SECRET_TOKEN, motivations: SECRET_TOKEN },
     },
     {
       id: 'p2',
       name: HIDDEN_NAME,
-      house: 'Valcrest',
-      nation: 'Astyria',
+      house: 'HouseC',
+      nation: 'NationA',
       isAlive: true,
       parentIds: ['p1'],
       spouseIds: [],
@@ -46,9 +51,9 @@ const worldPeople = {
     },
     {
       id: 'p3',
-      name: 'Corin Ashfell',
-      house: 'Ashfell',
-      nation: 'Astyria',
+      name: 'PersonB HouseA',
+      house: 'HouseA',
+      nation: 'NationA',
       isAlive: true,
       parentIds: ['p1'],
       spouseIds: [],
@@ -63,20 +68,22 @@ const worldEvents = {
   events: [
     {
       id: 'e1',
-      title: 'Coronation of Rowan',
+      title: 'Coronation of PersonA',
       type: 'coronation',
-      year: 1468,
+      startYear: 1468,
       relatedPersonIds: ['p1'],
-      nation: 'Astyria',
-      house: 'Valcrest',
+      nations: ['NationA'],
+      houses: ['HouseC'],
       visibility: 'known',
     },
     {
       id: 'e2',
       title: HIDDEN_EVENT,
       type: 'other',
-      year: 1470,
+      startYear: 1470,
       relatedPersonIds: ['p1', 'p2'],
+      nations: [],
+      houses: [],
       visibility: 'hidden',
     },
   ],
@@ -89,7 +96,15 @@ function stubFetch(): void {
       const url = String(input);
       // Matches the live API paths (/api/world/:world and /api/world/:world/events),
       // not the old data/{world}[-events].json static files.
-      const body = url.endsWith('/events') ? worldEvents : worldPeople;
+      const body = url.endsWith('/events')
+        ? worldEvents
+        : url.endsWith('/lore')
+          ? { lore: [] }
+          : url.endsWith('/nations')
+            ? { nations: [{ name: 'NationB', houses: ['Empty', 'Other'] }] }
+          : url === '/api/players'
+            ? { players: ['Ann', 'Bob'].map((name) => ({ id: name.toLowerCase(), name, hasPassword: true })) }
+            : worldPeople;
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -99,20 +114,17 @@ function stubFetch(): void {
 }
 
 async function createApp() {
+  TestBed.inject(SessionService).set({ token: 'good', role: 'gm', name: 'GM' });
   const fixture = TestBed.createComponent(App);
-  // These tests are written assuming a GM-View starting point (the app's own
-  // default is 'player', for a safe bare link — see ViewModeService). Force
-  // 'gm' here so the fixture's baseline matches what each test expects before
-  // any toggleMode() calls. Entering GM View now requires an authenticated
-  // session (see ViewModeService.setMode), so seed one directly rather than
-  // going through the real password-prompt/fetch('/api/auth') flow — this
-  // exercises the legitimate "already authenticated" path, not a backdoor.
-  TestBed.inject(SessionService).setToken('test-session-token');
-  await TestBed.inject(ViewModeService).setMode('gm');
-  await fixture.whenStable();
-  fixture.detectChanges();
-  await fixture.whenStable();
+  await settle(fixture);
   return fixture;
+}
+
+async function settle(fixture: ComponentFixture<App>): Promise<void> {
+  for (let i = 0; i < 5; i += 1) {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
 }
 
 /** Clicks the button whose title attribute matches, if present. */
@@ -123,12 +135,9 @@ function clickByTitle(root: HTMLElement, title: string): boolean {
   return true;
 }
 
-/** Clicks the single GM/Player mode toggle in the header. */
-function toggleMode(root: HTMLElement): boolean {
-  const button = root.querySelector<HTMLButtonElement>('button.mode-toggle');
-  if (button === null) return false;
-  button.click();
-  return true;
+/** Has the GM look at the trees as a player with no biography of their own. */
+function viewAsPlayer(): void {
+  TestBed.inject(ViewModeService).viewAs('someone');
 }
 
 describe('App', () => {
@@ -142,8 +151,8 @@ describe('App', () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.querySelector('h1')?.textContent).toContain('Dynasty Ledger');
-    expect(root.textContent).toContain('Rowan Valcrest');
+    expect(root.querySelector('h1')?.textContent).toContain('Family Trees');
+    expect(root.textContent).toContain('PersonA HouseC');
   });
 
   it('shows hidden people as redacted records in GM View', async () => {
@@ -154,40 +163,40 @@ describe('App', () => {
     expect(root.querySelectorAll('.note-redacted').length).toBeGreaterThan(0);
   });
 
-  it('removes hidden people entirely in Player Preview', async () => {
+  it('removes hidden people entirely in Player View', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(toggleMode(root)).toBe(true);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
     expect(root.textContent).not.toContain(HIDDEN_NAME);
     expect(root.querySelectorAll('.note-redacted').length).toBe(0);
     // The known people are still on the chart.
-    expect(root.textContent).toContain('Rowan Valcrest');
-    expect(root.textContent).toContain('Corin Ashfell');
+    expect(root.textContent).toContain('PersonA HouseC');
+    expect(root.textContent).toContain('PersonB HouseA');
   });
 
-  it('removes hidden events in Player Preview but keeps known ones', async () => {
+  it('removes hidden events in Player View but keeps known ones', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
     expect(root.textContent).toContain(HIDDEN_EVENT);
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
     expect(root.textContent).not.toContain(HIDDEN_EVENT);
-    expect(root.textContent).toContain('Coronation of Rowan');
+    expect(root.textContent).toContain('Coronation of PersonA');
   });
 
   it('exposes the GM dossier in GM View, secrets included', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(clickByTitle(root, 'GM dossier')).toBe(true);
+    expect(clickByTitle(root, 'GM notes')).toBe(true);
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -199,17 +208,17 @@ describe('App', () => {
     expect(values.some((value) => value.includes(SECRET_TOKEN))).toBe(true);
   });
 
-  it('never renders the dossier component, or any gmNotes value, in Player Preview', async () => {
+  it('never renders the dossier component, or any gmNotes value, in Player View', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
     // Open the dossier first, so switching mode has something to tear down.
-    clickByTitle(root, 'GM dossier');
+    clickByTitle(root, 'GM notes');
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('app-gm-dossier')).not.toBeNull();
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -225,54 +234,46 @@ describe('App', () => {
     expect(values.some((value) => value.includes(SECRET_TOKEN))).toBe(false);
   });
 
-  it('offers no GM affordances at all in Player Preview', async () => {
+  it('offers no GM affordances at all in Player View', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.querySelector('button[title="GM dossier"]')).not.toBeNull();
+    expect(root.querySelector('button[title="GM notes"]')).not.toBeNull();
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(root.querySelector('button[title="GM dossier"]')).toBeNull();
+    expect(root.querySelector('button[title="GM notes"]')).toBeNull();
     expect(root.querySelector('button[title="Edit person"]')).toBeNull();
-    expect(root.querySelector('button[title="Hide from players"]')).toBeNull();
+    expect(root.querySelector('button[title="Who sees this person"]')).toBeNull();
   });
 
-  it('does not badge concealed parentage in Player Preview', async () => {
+  it('does not badge concealed parentage in Player View', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
-    // GM View marks Corin's concealed parentage so the GM can see the state.
+    // GM View marks PersonB's concealed parentage so the GM can see the state.
     expect(root.querySelectorAll('.note-parentage').length).toBe(1);
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
-    // In Player Preview the badge would itself reveal whose parentage is secret.
+    // In Player View the badge would itself reveal whose parentage is secret.
     expect(root.querySelectorAll('.note-parentage').length).toBe(0);
-    expect(root.textContent).toContain('Corin Ashfell');
+    expect(root.textContent).toContain('PersonB HouseA');
   });
 
-  it('colours each card by its house, consistently across cards sharing one', async () => {
+  it('shows the chosen silhouette, and an empty frame for anyone without one', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
+    const portraits = [...root.querySelectorAll('app-person-card .portrait')];
 
-    const cardFor = (name: string) =>
-      [...root.querySelectorAll('app-person-card')]
-        .find((card) => card.textContent?.includes(name))
-        ?.querySelector<HTMLElement>('.card-body');
-
-    const rowanColor = cardFor('Rowan Valcrest')?.style.getPropertyValue('--house');
-    const corinColor = cardFor('Corin Ashfell')?.style.getPropertyValue('--house');
-
-    // Both a valid colour, houses differ so the colours must too, and the same
-    // house always resolves to the same colour (deterministic hash, no registry).
-    expect(rowanColor).toMatch(/^#[0-9a-f]{6}$/);
-    expect(corinColor).toMatch(/^#[0-9a-f]{6}$/);
-    expect(rowanColor).not.toBe(corinColor);
+    expect(portraits.filter((img) => img.classList.contains('no-portrait')).length).toBe(2);
+    const chosen = portraits.find((img) => !img.classList.contains('no-portrait'));
+    expect(chosen?.getAttribute('src')).toBe(silhouetteUrl(SILHOUETTES[0].id));
+    expect(chosen?.classList.contains('flipped')).toBe(true);
   });
 
   it('dims people an event does not involve, and clears the dimming again', async () => {
@@ -283,7 +284,7 @@ describe('App', () => {
     expect(root.querySelectorAll('app-person-card.is-dimmed').length).toBe(0);
 
     const coronation = [...root.querySelectorAll<HTMLButtonElement>('.event-main')].find(
-      (button) => button.textContent?.includes('Coronation of Rowan'),
+      (button) => button.textContent?.includes('Coronation of PersonA'),
     );
     coronation?.click();
     await fixture.whenStable();
@@ -301,19 +302,277 @@ describe('App', () => {
     expect(root.querySelectorAll('app-person-card.is-dimmed').length).toBe(0);
   });
 
-  it('drops the rumoured parentage connector in Player Preview', async () => {
+  it('drops the rumoured parentage connector in Player View', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
-    // Corin has hideParentage, so GM View draws a dashed "rumoured" link.
+    // PersonB has hideParentage, so GM View draws a dashed "rumoured" link.
     expect(root.querySelectorAll('path.link-rumoured').length).toBe(1);
 
-    toggleMode(root);
+    viewAsPlayer();
     await fixture.whenStable();
     fixture.detectChanges();
 
     expect(root.querySelectorAll('path.link-rumoured').length).toBe(0);
-    // Corin himself is still rendered — he just loses the line upward.
-    expect(root.textContent).toContain('Corin Ashfell');
+    // PersonB himself is still rendered — he just loses the line upward.
+    expect(root.textContent).toContain('PersonB HouseA');
+  });
+
+  it('shows only the sign-in form, and loads nothing, before sign-in', async () => {
+    const fixture = TestBed.createComponent(App);
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('app-login-page')).not.toBeNull();
+    expect(root.querySelector('app-tree-view')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('gives a player no GM controls, and ignores a GM draft left in the browser', async () => {
+    localStorage.setItem('player-site:people:world', JSON.stringify({ people: [{ ...worldPeople.people[1], visibility: 'known' }] }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const kind = String(input).endsWith('/events') ? 'events' : String(input).endsWith('/lore') ? 'lore' : 'people';
+        return new Response(JSON.stringify({ [kind]: kind === 'people' ? [worldPeople.people[2]] : [] }));
+      }),
+    );
+    TestBed.inject(SessionService).set({ token: 'player', role: 'player', name: 'Test player' });
+    const fixture = TestBed.createComponent(App);
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.textContent).toContain('PersonB HouseA');
+    expect(root.textContent).not.toContain(HIDDEN_NAME);
+    expect(root.querySelector('.view-as')).toBeNull();
+    expect(root.querySelector('.gm-controls')).toBeNull();
+    expect(root.textContent).not.toMatch(/Save|Player logins|\+ Person/);
+  });
+
+  it("shows the GM each player's own biography when viewing as them", async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const biographyFor = async (playerId: string | null) => {
+      TestBed.inject(ViewModeService).viewAs(playerId);
+      TestBed.inject(ViewModeService).selectPerson('p1');
+      await settle(fixture);
+      return root.querySelector('.bio')?.textContent?.trim();
+    };
+
+    expect(await biographyFor(null)).toBe('COMMON');
+    expect(await biographyFor('a')).toBe('FOR-A');
+    expect(await biographyFor('b')).toBe('COMMON');
+  });
+
+  it('lets the GM pick which players see a person, and shows each player the result', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const card = [...root.querySelectorAll<HTMLElement>('app-person-card')].find((c) => c.textContent?.includes(HIDDEN_NAME));
+    expect(card?.classList.contains('is-hidden-record')).toBe(true);
+    clickByTitle(card as HTMLElement, 'Who sees this person');
+    await settle(fixture);
+
+    const inputs = () => [...root.querySelectorAll<HTMLInputElement>('app-visibility-dialog input')];
+    expect(inputs().map((input) => input.checked)).toEqual([false, true, false]);
+    inputs()[2].click();
+    await settle(fixture);
+    // Chosen players, none ticked yet: the list stays open.
+    expect(inputs().map((input) => input.checked)).toEqual([false, false, true, false, false]);
+    inputs()[4].click();
+    await settle(fixture);
+    expect(card?.textContent).toContain('hidden from Ann');
+
+    for (const [player, sees] of [['bob', true], ['ann', false]] as const) {
+      TestBed.inject(ViewModeService).viewAs(player);
+      await settle(fixture);
+      expect(root.innerHTML.includes(HIDDEN_NAME)).toBe(sees);
+      expect(root.querySelector('app-visibility-dialog')).toBeNull();
+    }
+  });
+
+  it('keeps the chosen players when the same choice is made in the person form', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    clickByTitle(root, 'Edit person');
+    await settle(fixture);
+    const picker = () => [...root.querySelectorAll<HTMLInputElement>('app-person-form app-visibility-picker input')];
+    picker()[2].click();
+    await settle(fixture);
+    // From everyone to chosen players: all ticked, so the GM unticks who shouldn't see it.
+    expect(picker().slice(3).map((input) => input.checked)).toEqual([true, true]);
+    picker()[3].click();
+    await settle(fixture);
+    root.querySelector<HTMLButtonElement>('app-person-form button[type=submit]')?.click();
+    await settle(fixture);
+    expect(root.querySelector('app-person-card')?.textContent).toContain('hidden from Ann');
+  });
+
+  it('reveals straight away without saving, or losing, other edits', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const app = fixture.componentInstance;
+    const press = async (text: string) => {
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)?.click();
+      await settle(fixture);
+    };
+    await press('Reveal');
+    const rows = () => [...root.querySelectorAll('app-quick-reveal li')].map((row) => row.textContent);
+    expect(rows().length).toBe(3);
+    root.querySelector<HTMLButtonElement>('app-quick-reveal .players button')?.click();
+    await settle(fixture);
+
+    const sent = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(sent.map(([url]) => url)).toEqual(['/api/world/world/audience']);
+    expect(JSON.parse(String(sent[0][1]?.body))).toEqual({
+      kind: 'person', id: 'p2', audience: { visibility: 'hidden', visibleTo: ['ann'] },
+    });
+    expect(root.textContent).toContain(`Ann can now see ${HIDDEN_NAME}`);
+    expect(app.dirty()).toBe(false);
+    TestBed.inject(ViewModeService).viewAs('ann');
+    await settle(fixture);
+    expect(root.textContent).toContain(HIDDEN_NAME);
+  });
+
+  it("marks what is new to a player, and clears the mark once they look", async () => {
+    const seen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/news') && init?.method === 'POST') seen.push(JSON.parse(String(init.body)));
+      const body = url.endsWith('/news')
+        ? { news: [{ kind: 'person', id: 'p1', changed: false }] }
+        : url.endsWith('/events') ? { events: [] } : url.endsWith('/lore') ? { lore: [] } : { people: [worldPeople.people[0]] };
+      return new Response(JSON.stringify(body));
+    }));
+    TestBed.inject(SessionService).set({ token: 'player', role: 'player', name: 'Test player' });
+    const fixture = TestBed.createComponent(App);
+    await settle(fixture);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-person-card .mark')?.textContent).toBe('new to you');
+    root.querySelector<HTMLElement>('app-person-card .card-body')?.click();
+    await settle(fixture);
+    expect(root.querySelector('.mark')).toBeNull();
+    expect(seen).toEqual([{ seen: ['person:p1'] }]);
+  });
+
+  it('has a subtitle only while a nation is chosen, and offers only its houses', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const viewMode = TestBed.inject(ViewModeService);
+    const houses = () => [...root.querySelectorAll('.group')[1].querySelectorAll('.chip-btn')].map((chip) => chip.textContent?.trim());
+    expect(root.querySelector('.realm')).toBeNull();
+    expect(houses()).toEqual(['All', 'House Empty', 'House HouseA', 'House HouseC', 'House Other']);
+
+    viewMode.jumpToHouse('HouseC');
+    await settle(fixture);
+    expect(root.querySelector('h1')?.textContent).toBe('House HouseC');
+    expect(root.querySelector('.realm')).toBeNull();
+
+    viewMode.jumpToNation('NationB');
+    await settle(fixture);
+    expect(root.querySelector('.realm')?.textContent).toBe('NationB');
+    expect(houses()).toEqual(['All', 'House Empty', 'House Other']);
+
+    // A player learns nothing of a nation where they know nobody.
+    viewMode.viewAs('ann');
+    await settle(fixture);
+    expect(houses()).toEqual(['All', 'House HouseA', 'House HouseC']);
+    expect(root.querySelector('app-filter-bar')?.textContent).not.toContain('NationB');
+  });
+
+  it('keeps the house in step with the nation in the person form', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.componentInstance.onAddPerson();
+    await settle(fixture);
+    const nation = root.querySelector<HTMLSelectElement>('#pf-nation')!;
+    const house = root.querySelector<HTMLSelectElement>('#pf-house')!;
+    const pick = async (select: HTMLSelectElement, value: string) => {
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      await settle(fixture);
+    };
+    await pick(nation, 'NationB');
+    expect([...house.options].map((option) => option.value)).toEqual(['', 'Empty', 'Other']);
+    await pick(house, 'Other');
+    await pick(nation, 'NationA');
+    expect(house.value).toBe('');
+  });
+
+  it('renames a house everywhere, and loads a backup as unsaved edits', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const app = fixture.componentInstance;
+    app.showNations.set(true);
+    await settle(fixture);
+    const field = root.querySelector<HTMLInputElement>('input[aria-label="Name of house HouseC"]')!;
+    field.value = 'Renamed';
+    field.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(root.querySelector('app-tree-view')?.textContent).toContain('House Renamed');
+    const shown = [...root.querySelectorAll('app-person-card .house')].map((tag) => tag.textContent?.trim());
+    expect(shown).toEqual(['House Renamed', 'House Renamed', 'House HouseA']);
+
+    const load = async (content: string) => {
+      await app.onImportBackup({ files: [new File([content], 'x.json')], value: '' } as unknown as HTMLInputElement);
+      await settle(fixture);
+    };
+    await load('{"people":"no"}');
+    expect(app.statusMessage()).toContain('not a backup');
+    await load('{"nations":[{"name":"No list"}]}');
+    expect(app.statusMessage()).toContain('not a backup');
+    await load('{"nations":[{"name":"Imported","houses":["Fresh"]}]}');
+    expect(root.querySelector('app-filter-bar')?.textContent).toContain('House Fresh');
+    expect(root.querySelector('app-tree-view')?.textContent).toContain('House Renamed');
+    expect(app.dirty()).toBe(true);
+  });
+
+  it('counts people in the same words whatever is selected', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const count = () => root.querySelector('.count-core')?.textContent?.trim();
+    expect(count()).toBe('3 people');
+    TestBed.inject(ViewModeService).jumpToHouse('HouseC');
+    await settle(fixture);
+    expect(count()).toBe('2 people');
+    TestBed.inject(ViewModeService).jumpToHouse('HouseA');
+    await settle(fixture);
+    expect(count()).toBe('1 person');
+  });
+
+  it('empties the page on sign-out', async () => {
+    const fixture = await createApp();
+    fixture.componentInstance.onSignOut();
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('app-login-page')).not.toBeNull();
+    expect(root.innerHTML).not.toContain('PersonA');
+    expect(localStorage.getItem('player-site:session')).toBeNull();
+  });
+
+  it('returns to the sign-in form when the session has expired', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"Sign in first."}', { status: 401 })));
+    const fixture = await createApp();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-login-page')).not.toBeNull();
+  });
+
+  it('refuses to save when the data did not load, so nothing is overwritten', async () => {
+    const server = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response('{}', { status: 500 }));
+    vi.stubGlobal('fetch', server);
+    const fixture = await createApp();
+    await fixture.componentInstance.onSaveWorld();
+    expect(server.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
+  it('saves hidden people, GM notes and every biography', async () => {
+    const fixture = await createApp();
+    await fixture.componentInstance.onSaveWorld();
+    const save = vi
+      .mocked(fetch)
+      .mock.calls.find(([url, init]) => url === '/api/world/world' && init?.method === 'POST');
+    expect(String(save?.[1]?.body)).toContain(HIDDEN_NAME);
+    expect(String(save?.[1]?.body)).toContain(SECRET_TOKEN);
   });
 });
