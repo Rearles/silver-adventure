@@ -15,7 +15,7 @@ const load = (files: string[], names: string) =>
 const own = (file: string) => `character-creator/${file}`;
 const C = load(
   ['npc-creator/rules.js', 'npc-creator/spells.js', own('gear.js'), own('words.js'), own('spellwords.js'), own('terms.js'), own('basics.js')],
-  `RACES, ATTR, SCHOOLS, SKILLS, ASSETS, FLAWS, LIFE, WEAPONS, ARMOR, SPELLS, POOL, work, RACEWORDS, ATTRWORDS, SCHOOLWORDS, SKILLWORDS,
+  `RACES, ATTR, SCHOOLS, SKILLS, ASSETS, FLAWS, LIFE, WEAPONS, ARMOR, SPELLS, POOL, CLOTHES, work, RACEWORDS, ATTRWORDS, SCHOOLWORDS, SKILLWORDS,
    QUALWORDS, LIFEWORDS, ARMS, ARMORWORDS, GOODS, SPELLYOU, TERMS, SAY, newBuild, tidy, judge, ruleKey, differences, ware`,
 );
 const theirs = load(['npc-creator/rules.js', 'npc-creator/gear.js'], 'GOODS');
@@ -86,6 +86,15 @@ it('asks for as many tenths of the money as the GM says, at every Resources slot
       if (tenths > 0) expect(broken(least - 4), `slot ${slot}, just under ${tenths} tenths`).toBe(true);
     }
   }
+});
+
+it('charges a Portly character a tenth more for armor and clothing, and for nothing else (p. 63)', () => {
+  expect(sorted(C.CLOTHES)).toEqual(sorted(C.GOODS.filter((x: any) => x.cat === 'Clothing').map((x: any) => x.n)));
+  const cost = (n: string, flaws: any[]) => C.work({ ...C.newBuild(), flaws, gear: [C.ware(n)] }).gear;
+  const portly = [{ n: 'Portly', r: 2 }];
+  expect([cost('Buff Coat', []), cost('Buff Coat', portly)]).toEqual([500, 550]);
+  expect([cost('Fancy Suit', []), cost('Fancy Suit', portly)]).toEqual([100, 110]);
+  expect(cost('Belt Pistol', portly)).toBe(cost('Belt Pistol', []));
 });
 
 it('keeps a damaged file from stopping the page', () => {

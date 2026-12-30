@@ -16,7 +16,7 @@ const CORE = [
   ["Slot", /(?<!spell )\b[Ss]lots?\b/g, "A number from 1 to 5 for Race, Magic, Attributes, Skills or Resources. It is the price in Build Points, and says how much you get.", "slots", "17, 18"],
   ["Quality", /Qualit(?:y|ies)/g, "The shared name for Assets and Flaws.", "qual", "22, 55"],
   ["Asset", /\bAssets?\b/g, "A helpful Quality. It costs as many points as its rating.", "qual", "22, 55"],
-  ["Flaw", /\bFlaws?\b/g, "A Quality that makes life harder. It gives you as many points as its rating.", "qual", "22, 57"],
+  ["Flaw", /\bFlaws?\b/g, "A Quality that makes life harder. It gives you as many points as its rating.", "qual", "22, 58"],
   ["Rating", /\bratings?\b/g, "What an Asset costs or a Flaw gives, in points. A contact’s ratings go from 1 to 4.", "qual", "22, 194"],
   ["Attribute Points", /Attribute Points?/g, "What you buy your eight attribute dice with. A die costs its own size: 8 points for a d8.", "attr", "22"],
   ["Active Skill Points", /Active Skill Points?/g, "What you buy your skill dice with. A die costs its own size: 8 points for a d8.", "skill", "26"],
@@ -66,7 +66,7 @@ const CORE = [
   ["Dual, astral and physical spells", /\b(?:[Dd]ual|[Aa]stral|[Pp]hysical)(?: and astral)? spells?\b/g, "Where a spell exists. Physical spells affect things of the physical world, astral spells affect essences and beings of the Astral Dimension, and dual spells exist in both.", "magic", "102"]
 ];
 // Names from the book's lists, taken from the words this page already uses for them.
-const named = (l, part, page, say) => l.map(([k, x]) => [k, new RegExp('\\b' + k.replace(/-/g, '\\-') + '\\b', 'g'), say(k, x), part, page(x, k)]);
+const named = (l, part, page, say) => l.map(([k, x]) => [k, new RegExp('\\b' + k.replace(/[\\^$.*+?()[\]{}|-]/g, '\\$&') + '\\b', 'g'), say(k, x), part, page(x, k)]);
 const TERMS = [...CORE,
   ...Object.entries(ATTRWORDS).map(([a, x]) => [ATTRNAME[a], new RegExp(`\\b${ATTRNAME[a]}\\b|\\b${a}\\b`, 'g'), `${x[0]}. Rolled for ${x[1]}. ${a} on the sheet.`, 'attr', '22, 23']),
   ...named(Object.entries(SCHOOLWORDS), 'magic', () => '25', (k, x) => `A school of magic, and the skill that casts it. ${x[0]}.`),

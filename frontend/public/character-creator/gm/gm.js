@@ -115,7 +115,7 @@ async function route() {
   if (p === 'c') {
     const r = await store.call('characters/' + x); if (!r.ok) { page = 'list'; draw(true); toast(r.status === 404 ? 'That character isn’t here any more.' : r.error); return; }
     if (id !== x) { drafts = {}; comments = [{step: 'slots', text: ''}]; } id = x; notes = r.notes; look(r.character); page = 'review';
-  } else { page = PAGE[p] && p !== 'review' ? p : 'list'; rec = b = w = null; }
+  } else { page = Object.hasOwn(PAGE, p) && p !== 'review' ? p : 'list'; rec = b = w = null; }
   draw(true); if (!first) $('main').querySelector('h2')?.focus({preventScroll: true});
 }
 function look(c) { rec = c; R = rulesOf(settings, c.owner); b = tidy(c.build); w = work(b, R); const i = list.findIndex(r => r.id === c.id); if (i >= 0) list[i] = c; }

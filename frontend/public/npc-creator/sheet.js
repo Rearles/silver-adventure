@@ -181,7 +181,7 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   }
   await table('Knowledge', [['Subject', 4], ['Die', 1.2]], b.know.filter(k => k.n || k.r).map(k => [k.n, die(+k.r)]), 1);
   await table('Languages', [['Language', 3], ['Die', 1], ['Reads', 1]], b.langs.map((l, i) => [l.n || (i ? '' : 'Native'), die(+l.r), l.lit || w.edu === 4 || w.edu === 2 && !i ? 'Yes' : 'No']));
-  await table('Gear', [['Item', 4], ['Number', 1.2], ['Price each', 1.2]], b.gear.filter(g => !g.k).map(g => [g.n, g.q, sc(+g.c || 0)]), 3);
+  await table('Gear', [['Item', 4], ['Number', 1.2], ['Price each', 1.2]], b.gear.filter(g => !g.k).map(g => [g.n, g.q, sc(w.each(g))]), 3);
   if (b.contacts.length) await table('Contacts', [['Name', 2.6], ['Influence', 1.1], ['Loyalty', 1], ['Ability', 1]], b.contacts.map(c => [c.n, c.i, c.l, c.a]));
   await table('Money', [['Cash', 1], ['Savings bonus', 1]], [[sc(Math.max(0, w.left)), b.life === 'Classy' || b.life === 'Luxurious' ? (POOL.save[w.S.res] >= 0 ? '+' : '') + POOL.save[w.S.res] + ' steps' : 'none']]);
   // Notes take what they need, a page-width of the column at a time
