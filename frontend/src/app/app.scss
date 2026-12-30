@@ -11,6 +11,9 @@
   flex-direction: column;
   align-items: center;
   padding: 12px 20px 8px;
+  background: var(--bar);
+  color: var(--bar-text);
+  border-bottom: 3px solid var(--brass);
 }
 
 .header-actions {
@@ -37,6 +40,8 @@
 
 .crest {
   height: 84px;
+  /* The frame is black ink, so on the green bar it is turned pale. */
+  filter: invert(1) sepia(0.35);
 }
 
 .realm {

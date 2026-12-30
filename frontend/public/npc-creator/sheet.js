@@ -1,4 +1,4 @@
-// Draws the finished NPC as a fillable PDF in the player site's look: cream paper, IM Fell type, black cut paper.
+// Draws the finished NPC as a fillable PDF in the player site's look: parchment, IM Fell type, black cut paper.
 // The layout is this page's own, not a copy of the publisher's sheet. Art and its sources: CREDITS.md in the repository
 async function makeSheet(b, w, home, fonts, art = {}) {
   const {PDFDocument, StandardFonts, rgb, PDFHexString, PDFName, TextAlignment, LineCapStyle} = PDFLib;
@@ -15,7 +15,7 @@ async function makeSheet(b, w, home, fonts, art = {}) {
     widthOfTextAtSize: {value: (t, z) => [...t].reduce((n, c) => n + (wd8.get(c.codePointAt(0)) || 0), 0) * z / 1000}, heightAtSize: {value: (z, o) => fell.heightAtSize(z, o)}, sizeAtHeight: {value: h => fell.sizeAtHeight(h)}});
   let wide = null; // only for letters outside plain Latin
   const c = h => rgb(...[0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) / 255));
-  const PAPER = c('efe3c6'), PANEL = c('f5ecd6'), DEEP = c('e3d4b0'), INK = c('1d1915'), LINE = c('6f6347'), HAIR = c('b5a680'), SOFT = c('574d3c');
+  const PAPER = c('e2d0a5'), PANEL = c('fffaf0'), DEEP = c('d3be8c'), INK = c('1d1915'), LINE = c('63573a'), HAIR = c('7d6d44'), SOFT = c('4c4333');
   const W = 612, H = 792, M = 40, GAP = 20, CW = (W - 2 * M - GAP) / 2;
   const pic = async u => u ? pdf.embedPng(u) : null, frame = await pic(art.frame), face = await pic(art.face), tail = await pic(art.tail);
   const fitIn = (p, im, x, y, w0, h0) => { const z = Math.min(w0 / im.width, h0 / im.height), a = im.width * z, d = im.height * z; p.drawImage(im, {x: x + (w0 - a) / 2, y: y + (h0 - d) / 2, width: a, height: d}); };

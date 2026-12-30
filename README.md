@@ -88,5 +88,5 @@ Worker code inside the page, with test people.
 
 ## Look
 
-Black silhouettes and old book type on cream paper. Colours and type are in
+Black silhouettes and old book type on parchment, with a locomotive green bar and brass trim. Colours and type are in
 `frontend/src/styles.scss`. Sources and licences are in [CREDITS.md](CREDITS.md).

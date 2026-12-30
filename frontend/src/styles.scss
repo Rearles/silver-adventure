@@ -1,4 +1,5 @@
-/* A silhouette album: black cut paper and old book type on cream paper.
+/* A silhouette album: black cut paper and old book type on parchment,
+ * with a locomotive green bar and brass trim.
  * Type is IM Fell Double Pica (Igino Marini, SIL Open Font License). It has one
  * weight, so nothing is bold, and it needs at least 14px to stay readable. */
 @use '@fontsource/im-fell-double-pica/latin-400.css';
@@ -7,33 +8,37 @@
 @use '@fontsource/im-fell-double-pica/latin-ext-400-italic.css';
 
 :root {
-  --bg: #efe3c6;
-  --bg-raised: #f5ecd6;
-  --panel: #f5ecd6;
-  --panel-2: #e3d4b0;
-  --border: #b5a680;
-  --border-strong: #6f6347;
+  --bg: #e2d0a5;
+  --bg-raised: #fffaf0;
+  --panel: #fffaf0;
+  --panel-2: #d3be8c;
+  --border: #7d6d44;
+  --border-strong: #63573a;
 
+  --bar: #1d3a2b;
+  --bar-hover: #2c5440;
+  --bar-text: #f3efda;
+  --brass: #c0954a;
 
   --text: #1d1915;
   --text-muted: #3d362b;
-  --text-faint: #574d3c;
+  --text-faint: #4c4333;
 
   --accent: #1d1915;
-  --accent-soft: #e3d4b0;
+  --accent-soft: #d3be8c;
 
   /* Filled buttons, and the view toggle in each mode. */
-  --primary: #1d1915;
-  --on-primary: #f5ecd6;
-  --player: #1d1915;
+  --primary: #1d3a2b;
+  --on-primary: #fffaf0;
+  --player: #1d3a2b;
   --player-line: #1d1915;
 
   /* People and events hidden from players (GM view only). */
-  --hidden-border: #6f6347;
-  --hidden-text: #574d3c;
+  --hidden-border: #63573a;
+  --hidden-text: #4c4333;
 
   --warn: #8a1c12;
-  --note: #574d3c;
+  --note: #4c4333;
 
   --font-mono: monospace;
 }
@@ -140,6 +145,36 @@ textarea {
 
 .btn.btn-danger {
   color: var(--warn);
+}
+
+/* Everything on the green bar is pale, with the main button filled in. */
+.app-header {
+  .btn,
+  select {
+    color: var(--bar-text);
+    border-color: var(--brass);
+    background-color: transparent;
+  }
+
+  option {
+    color: var(--text);
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--bar-hover);
+  }
+
+  .btn-primary,
+  .btn-primary:hover:not(:disabled),
+  .lore-toggle[aria-pressed='true'] {
+    background: var(--bar-text);
+    border-color: var(--bar-text);
+    color: var(--bar);
+  }
+
+  :focus-visible {
+    outline-color: var(--bar-text);
+  }
 }
 
 /* A filter choice: set as words in a line, the chosen one underlined. */

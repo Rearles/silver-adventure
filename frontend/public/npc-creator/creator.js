@@ -3,12 +3,29 @@ const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const LIBS = ['lib/pdf-lib.min.js', 'lib/fontkit.umd.min.js'];
 const ALLFACES = Object.values(FACES).flat().map(n => 'bache-' + n);
-const STEPS = [['slots', 'Slots', 17], ['race', 'Race', 18], ['qual', 'Qualities', 21], ['attr', 'Attributes', 22], ['magic', 'Magic', 23], ['skill', 'Skills', 25], ['res', 'Resources', 26], ['done', 'Finishing touches', 27]];
+const STEPS = [['slots', 'Slots', 17], ['race', 'Race', 18], ['qual', 'Qualities', 21], ['attr', 'Attributes', 22], ['magic', 'Magic', 23], ['skill', 'Skills', 25], ['res', 'Resources', 26], ['done', 'Finishing Touches', 27]];
+const TAB = Object.fromEntries(STEPS.map(s => [s[0], s[1]]));
 let cast = new Map(), houses = [], id = null, b = null, w = null, step = 'slots', dirty = false, loaded = false, q = '', spq = '', opened = new Set(), timer = 0, busy = Promise.resolve();
+// What is showing: the one open entry, points box and drawer, the reminder, the primer, the races side by side, and the Assets and Flaws browser.
+let item = '', box = '', drawer = false, note = null, primer = false, cmp = [], comparing = false, qk = 'flaws', qg = 'All', qq = '', from = null;
 
 /* ---- saving ---- */
 const state = t => $('state').textContent = t;
-function change() { dirty = true; w = work(b); state('Saving…'); clearTimeout(timer); timer = setTimeout(flush, 1200); }
+// Saves without a step to undo: the answers and tabs, which are kept with the NPC but are not rules.
+function keep() { dirty = true; state('Saving…'); clearTimeout(timer); timer = setTimeout(flush, 1200); }
+/* Every change can be undone. Typing in one box counts as one change. */
+let past = [], now = '', lastKey = '', lastAt = 0;
+const shot = () => { const {ui, saved, ...rest} = b; return JSON.stringify(rest); };
+function change(key = '') {
+  const s = shot();
+  if (s !== now) { if (!key || key !== lastKey || Date.now() - lastAt > 8000) { past.push(now); if (past.length > 100) past.shift(); } now = s; lastKey = key; lastAt = Date.now(); }
+  $('undo').hidden = !past.length; w = work(b); keep();
+}
+function undo() {
+  if (!b || !past.length) return;
+  now = past.pop(); lastKey = ''; b = fill({...JSON.parse(now), ui: b.ui, saved: b.saved}); w = work(b); $('undo').hidden = !past.length; keep(); paint(); toast('Last change undone.');
+}
+const fresh = () => { past = []; now = shot(); lastKey = ''; $('undo').hidden = true; };
 function flush() {
   if (!dirty || !id) return busy;
   clearTimeout(timer); dirty = false;
@@ -27,8 +44,10 @@ function toast(t, label, fn) {
   if (label) $('toast').querySelector('button').onclick = () => { $('toast').hidden = true; fn(); };
   clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 7000);
 }
-const size = () => document.body.style.setProperty('--h', ($('main').getBoundingClientRect().top + scrollY) + 'px');
+// The tabs and the points stay in view, so everything below has to know how tall they are.
+const size = () => { const h = $('head').offsetHeight, t = $('steps').hidden ? 0 : $('steps').offsetHeight, up = innerWidth > 760; document.body.style.setProperty('--hide', up ? '0px' : -h + 'px'); document.body.style.setProperty('--stick', (up ? h : 0) + t + 'px'); };
 addEventListener('resize', size);
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('npc-creator:' + k); localStorage.setItem('npc-creator:' + k, v); } catch { return null; } };
 
 /* ---- houses ---- */
 const houseOf = x => houses.find(h => h.id === x);
@@ -49,29 +68,51 @@ function tidy(n) {
   n.spells = n.spells.filter(x => SCHOOLS.includes(x.s || CLASS[x.c])); // no school, no price
   n.branches = n.branches.map(String); return n;
 }
-const fill = x => { const n = {...blank(), ...x}; n.slots = {...blank().slots, ...x.slots}; n.human = {...blank().human, ...x.human}; n.extra = {...blank().extra, ...x.extra}; n.attr = {...blank().attr, ...x.attr}; for (const k of ['assets', 'flaws', 'spells', 'branches', 'know', 'langs', 'gear', 'contacts']) n[k] = arr(n[k]); if (!n.langs.length) n.langs = blank().langs; for (const k of ['mast', 'skills']) n[k] = n[k] || {}; return tidy(n); };
+// Answers, tabs seen and reminders given. An NPC from before these existed counts as fully visited, so its real problems show at once.
+const tidyUi = (u, old) => ({do: DOES[u?.do] ? u.do : '', magic: CASTS[u?.magic] ? u.magic : '', last: TAB[u?.last] ? u.last : 'slots', seen: u ? arr(u.seen).filter(s => TAB[s]) : old ? STEPS.map(s => s[0]) : [], told: arr(u?.told).map(String).slice(-60)});
+const fill = (x, isNew) => { const n = {...blank(), ...x}; n.slots = {...blank().slots, ...x.slots}; n.human = {...blank().human, ...x.human}; n.extra = {...blank().extra, ...x.extra}; n.attr = {...blank().attr, ...x.attr}; for (const k of ['assets', 'flaws', 'spells', 'branches', 'know', 'langs', 'gear', 'contacts']) n[k] = arr(n[k]); if (!n.langs.length) n.langs = blank().langs; for (const k of ['mast', 'skills']) n[k] = n[k] || {}; n.ui = tidyUi(x.ui, !isNew); return tidy(n); };
+const rulesOf = (k, s) => k.issues.filter(x => x.kind === 'rule' && (!s || x.step === s));
+function where(x) {
+  const n = rulesOf(work(x)).filter(e => x.ui.seen.includes(e.step)).length, next = STEPS.find(s => !x.ui.seen.includes(s[0]));
+  return n ? `<span class="bad">${n} to fix</span>` : next ? 'Next: ' + next[1] : 'Finished';
+}
+const CARRY = [['base', 'Slots and race', 1], ['attr', 'Attributes', 1], ['skill', 'Skills and magic', 1], ['gear', 'Weapons, armor and gear', 1], ['qual', 'Assets and Flaws', 0], ['house', 'House', 1]];
 function paintCast() {
   if (b) return;
   const list = [...cast].map(([i, x]) => [i, fill(x)]).filter(([, x]) => (x.name + ' ' + homeText(x) + ' ' + x.race + ' ' + x.title).toLowerCase().includes(q.toLowerCase())).sort((a, c) => (c[1].saved || 0) - (a[1].saved || 0));
+  const groups = new Map(); for (const e of list) { const h = houseOf(e[1].house), k = h ? houseName(h) : e[1].house ? houseName({name: e[1].house}) : 'No house yet'; groups.has(k) ? groups.get(k).push(e) : groups.set(k, [e]); }
+  const order = [...groups].sort(([a], [c]) => (a === 'No house yet') - (c === 'No house yet') || a.localeCompare(c));
   $('cast').innerHTML = `<div class="top"><h2>Your NPCs</h2>${cast.size > 5 ? `<input id="q" type="search" placeholder="Find an NPC" aria-label="Find an NPC" value="${esc(q)}">` : ''}<button id="add"${loaded ? '' : ' disabled'}>Add from PDFs</button><button id="new" class="fill"${loaded ? '' : ' disabled'}>New NPC</button></div>` +
-    (list.length ? '<div>' + list.map(([i, x]) => { const k = work(x), n = k.issues.filter(e => e.kind === 'rule').length; return `<div class="npc" data-id="${esc(i)}"><button data-do="open"><b>${esc(x.name || 'No name yet')}</b><small>${[x.title, x.race, homeText(x)].filter(Boolean).map(esc).join(', ') || 'Just started'}${n ? `. <span class="bad">${n} to fix</span>` : ''}</small></button><button data-do="copy">Duplicate</button><button data-do="del">Delete</button></div>`; }).join('') + '</div>'
-      : `<p class="soft">${!loaded ? 'Loading your NPCs…' : cast.size ? 'No NPC matches that.' : 'Nobody here yet. Start one, and follow the steps in the order of chapter 2 of the rulebook. Your work saves as you go.'}</p>`);
+    (list.length ? order.map(([h, l]) => `<div><div class="grp"><span>${esc(h)}</span><i>${l.length} ${l.length === 1 ? 'NPC' : 'NPCs'}</i></div>${l.map(([i, x]) => `<div class="npc" data-id="${esc(i)}"><button data-do="open"><b>${esc(x.name || 'No name yet')}</b><small>${[x.race, x.title].filter(Boolean).map(esc).join(', ') || 'Just started'}</small></button><span class="soft">${where(x)}</span><button data-do="from" aria-expanded="${from === i}">Use as a start</button><button data-do="del">Delete</button></div>${from === i ? `<form id="startfrom" class="card"><h3>Start a new NPC from ${esc(x.name || 'this one')}</h3><p class="soft">Choose what to carry over.</p><div class="t2">${CARRY.map(([k, t, on]) => `<label class="chk"><input type="checkbox" name="${k}"${on ? ' checked' : ''}>${t}</label>`).join('')}</div><p class="soft">Name, title, looks, silhouette, contacts and notes always start blank.</p><div class="pick"><button class="fill">Start this NPC</button></div></form>` : ''}`).join('')}</div>`).join('')
+      : `<p class="soft">${!loaded ? 'Loading your NPCs…' : cast.size ? 'No NPC matches that.' : 'Nobody here yet. Start one, and each tab will tell you what to do. Your work saves as you go.'}</p>`);
 }
 $('cast').oninput = e => { if (e.target.id === 'q') { q = e.target.value; const p = e.target.selectionStart; paintCast(); $('q')?.focus(); $('q')?.setSelectionRange(p, p); } };
 const newId = () => crypto.randomUUID();
 $('cast').onclick = e => {
   const t = e.target.closest('button'); if (!t) return;
-  if (t.id === 'new') return open(newId(), blank(), 'slots', true);
+  if (t.id === 'new') return open(newId(), fill(blank(), true), 'slots', true);
   if (t.id === 'add') return fromPdfs();
   const i = t.closest('.npc')?.dataset.id, x = cast.get(i); if (!x) return;
-  if (t.dataset.do === 'open') open(i, fill(x), 'slots');
-  if (t.dataset.do === 'copy') open(newId(), {...fill(JSON.parse(JSON.stringify(x))), name: x.name ? x.name + ' copy' : ''}, 'done', true);
+  if (t.dataset.do === 'open') { const y = fill(x); open(i, y, y.ui.last); }
+  if (t.dataset.do === 'from') { from = from === i ? null : i; paintCast(); $('cast').querySelector(`[data-id="${CSS.escape(i)}"] [data-do=from]`)?.focus(); }
   if (t.dataset.do === 'del') {
     const put = () => { cast.set(i, x); paintCast(); store.set(i, x).catch(() => bar('That NPC could not be put back. Check your connection.')); };
     cast.delete(i); paintCast();
     busy = busy.then(() => store.remove(i)).catch(() => { cast.set(i, x); paintCast(); toast('That could not be deleted. Check your connection.'); });
     toast(`${x.name || 'NPC'} deleted`, 'Undo', () => { busy = busy.then(put); });
   }
+};
+$('cast').onsubmit = e => {
+  if (e.target.id !== 'startfrom') return; e.preventDefault();
+  const x = fill(JSON.parse(JSON.stringify(cast.get(from)))), n = blank(), on = k => e.target.elements[k].checked, seen = [], take = (keys, ...tabs) => { for (const k of keys) n[k] = x[k]; seen.push(...tabs.filter(t => x.ui.seen.includes(t))); };
+  n.ui = {seen, last: 'slots'};
+  if (on('base')) { take(['bp', 'slots', 'race', 'human'], 'slots', 'race'); n.ui.do = x.ui.do; n.ui.magic = x.ui.magic; }
+  if (on('attr')) take(['attr'], 'attr');
+  if (on('skill')) take(['mast', 'spells', 'skills', 'branches', 'know', 'langs'], 'magic', 'skill');
+  if (on('gear')) take(['gear', 'life'], 'res');
+  if (on('qual')) take(['assets', 'flaws', 'extra'], 'qual');
+  if (on('house')) take(['house', 'nation']);
+  from = null; open(newId(), fill(n, true), 'slots', true);
 };
 /* An NPC saved as a PDF, here or by the earlier version of this page, can come back in. Nothing already here is replaced. */
 function fromPdfs() {
@@ -84,7 +125,7 @@ function fromPdfs() {
       const {home = '', build} = JSON.parse(info.lookup(PDFLib.PDFName.of('AetherNPC')).decodeText()), plain = t => t.trim().replace(/^house\s+/i, '').toLowerCase();
       if (typeof build.name !== 'string' || typeof build.attr !== 'object') throw Error('shape');
       const h = houses.find(h => plain(h.name) === plain(home.split(',')[0])), y = fill({...build, house: h ? h.id : '', nation: h ? '' : home, saved: Date.now()});
-      const same = c => JSON.stringify({...fill(c), saved: 0, house: '', nation: ''}) === JSON.stringify({...y, saved: 0, house: '', nation: ''});
+      const same = c => JSON.stringify({...fill(c), ui: 0, saved: 0, house: '', nation: ''}) === JSON.stringify({...y, ui: 0, saved: 0, house: '', nation: ''});
       if ([...cast.values()].some(same)) { twin.push(build.name || x.name); continue; }
       const i = newId(); work(y); await store.set(i, y); cast.set(i, y); n++;
     } catch (e) { console.warn(e); bad.push(x.name); }
@@ -93,12 +134,16 @@ function fromPdfs() {
   };
   f.click();
 }
-function open(i, x, s, fresh) {
-  id = i; b = x; w = work(b); step = s; spq = ''; opened = new Set(); document.body.classList.add('open');
-  $('cast').hidden = true; for (const k of ['steps', 'step', 'sum', 'name']) $(k).hidden = false; $('pdf').hidden = false;
-  $('name').value = b.name; paint(true); size(); scrollTo(0, 0); if (fresh) { change(); $('name').focus(); } else state('Saved');
+function open(i, x, s, isNew) {
+  id = i; b = x; step = s; spq = ''; qq = ''; qg = 'All'; item = ''; box = ''; note = null; primer = false; cmp = []; comparing = false; opened = new Set(); w = work(b); document.body.classList.add('open');
+  $('cast').hidden = true; for (const k of ['steps', 'main', 'who', 'pdf', 'sel']) $(k).hidden = false; $('trees').className = 'mid';
+  fresh(); paint(true); size(); scrollTo(0, 0); if (isNew) keep(); else state('Saved');
 }
-$('home').onclick = () => { if (!b) return; flush(); b = null; id = null; document.body.classList.remove('open'); $('cast').hidden = false; for (const k of ['steps', 'step', 'sum', 'name', 'pdf']) $(k).hidden = true; state(''); paintCast(); };
+function home() {
+  if (!b) return; seen(step); flush(); b = null; id = null; drawer = false; from = null; tip(); document.body.classList.remove('open');
+  $('cast').hidden = false; for (const k of ['steps', 'main', 'who', 'pdf', 'sel', 'undo', 'note', 'drawer']) $(k).hidden = true; $('trees').className = ''; state(''); paintCast(); size(); scrollTo(0, 0);
+}
+$('home').onclick = home; $('undo').onclick = undo;
 
 /* ---- building blocks ---- */
 const opt = (v, cur, t) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t ?? v)}</option>`;
@@ -107,148 +152,313 @@ const at = path => path.split('.').reduce((o, k) => o?.[k], b);
 const put = (path, v) => { const k = path.split('.'), l = k.pop(); k.reduce((o, x) => o[x], b)[l] = v; };
 const stepper = (key, label, shown, down, up) => `<div class="num"><button id="d-${key}" data-dn="${key}" aria-label="Lower ${esc(label)}"${down ? '' : ' disabled'}>−</button><output>${esc(shown)}</output><button id="u-${key}" data-up="${key}" aria-label="Raise ${esc(label)}"${up ? '' : ' disabled'}>+</button></div>`;
 const steps_ = n => n ? `${n > 0 ? '+' : '−'}${Math.abs(n)} ${Math.abs(n) === 1 ? 'step' : 'steps'}` : '';
-const left = (what, used, have) => { const n = Math.round((have - used) * 10) / 10; return `<span class="left${n < 0 ? ' bad' : ''}">${n < 0 ? `${-n} too many ${esc(what)}` : `${n} of ${+have} ${esc(what)} left`}</span>`; };
+const many = (n, one, more = one + 's') => `${n} ${n === 1 ? one : more}`;
 const pg = p => `<span class="pg">p. ${esc(p)}</span>`;
+const lbl = t => `<span class="lbl">${t}</span>`;
+// A game word that explains itself when tapped.
+const wd = (k, t) => `<button type="button" class="wd" data-wd="${k}">${t}</button>`;
+const GAME = [[/\b(steps?)\b/, 'step'], [/\b(focus points)\b/i, 'focus'], [/\b(drain)\b/, 'drain'], [/\b(stun)\b/, 'stun']];
+const tell = t => { let h = esc(t); for (const [r, k] of GAME) h = h.replace(r, (m, a) => wd(k, a)); return h; };
+const suit = (kind, v) => { const s = SUITS[b.ui.do], x = s?.[kind]; return x && (Array.isArray(x) ? x.includes(v) : x === v) ? DOES[b.ui.do][1] : ''; };
+const suits = (kind, v) => { const t = suit(kind, v); return t ? ` <small class="lbl">suits ${t}</small>` : ''; };
+/* What the numbers would be after a change that has not been made. */
+const what = fn => { const c = JSON.parse(JSON.stringify(b)); fn(c); return work(c); };
+/* One entry in a list. Its explanation opens in place, one at a time. */
+const entry = (key, name, line, right, inside, more = '') => { const on = item === key; return `<div class="g${on ? ' on' : ''}" id="e-${esc(key)}"><div class="gt"><button class="gh" id="o-${esc(key)}" data-open="${esc(key)}" aria-expanded="${on}"><span class="gn">${name}</span><small>${line}</small></button>${right}${more ? '' : `<button class="gv" data-open="${esc(key)}" aria-hidden="true" tabindex="-1">${on ? '⌃' : '⌄'}</button>`}</div>${on ? `<div class="in">${inside()}</div>` : ''}</div>`; };
 
+/* ---- where the points went ---- */
+const ct = (key, text, bad) => `<div class="ctw"><button class="ct${bad ? ' bad' : ''}" id="ct-${key}" data-ct="${key}" aria-expanded="${box === key}">${text} <i>${box === key ? '⌃' : '⌄'}</i></button>${box === key ? popup(key) : ''}</div>`;
+const amount = (have, used, what) => { const n = Math.round((have - used) * 10) / 10; return n < 0 ? `${-n} too many ${what}` : `${n} of ${+have} ${what} left`; };
+const left = (key, what, used, have) => ct(key, amount(have, used, what), used > have);
+const exFor = (k, one, more = one + 's') => w.E[k] ? [['Spare Flaw points', `${k === 'mast' ? w.E[k] * 2 : w.E[k]} traded`, w.E[k] * ({active: 2, know: 2, lang: 2}[k] || 1), 'qual|spare']] : [];
+const BOX = {
+  bp: () => ({from: [['Build points', 'set on this tab', b.bp, 'slots|f-bp']], on: [['race', 'Race', b.race], ['attr', 'Attributes'], ['skill', 'Skills'], ['res', 'Resources'], ['magic', 'Magic', MAGIC[w.S.magic]]].map(([k, t, s]) => [t, s || '', w.S[k], k === 'race' ? 'race|' + (b.race ? 'e-race:' + b.race : '') : `slots|s-${k}-${w.S[k]}`]), left: b.bp - w.bpUsed}),
+  assets: () => ({from: [['Flaws', `${w.fSum} Flaw points`, Math.min(w.aSum - w.free, w.fSum), 'qual|flaws'], ...(w.free ? [['Human bonus', 'one Asset at 2 is free', w.free, 'race|e-race:Human']] : []), ['Attribute points', w.net < 0 ? 'to make up the difference' : 'none needed', Math.max(0, -w.net), 'attr|']], on: b.assets.map(x => [x.n, '', x.r, 'qual|e-assets:' + x.n]), last: ['Paid for', -w.net > 6 ? 'not in full' : 'in full'], bad: w.net < -6, note: 'Up to 5 Assets. Attribute points can pay for up to 6.'}),
+  flaws: () => ({from: b.flaws.map(x => [x.n, '', x.r, 'qual|e-flaws:' + x.n]), on: [['Paying for Assets', '', Math.min(w.aSum - w.free, w.fSum), 'qual|assets']], last: ['Spare', Math.max(0, w.net)], bad: w.net > 6, note: 'Up to 5 Flaws, and up to 6 spare points.'}),
+  spare: () => ({from: [['Flaws', '', w.fSum, 'qual|flaws'], ['Less Assets', '', '−' + (w.aSum - w.free), 'qual|assets']], on: EX.filter(e => w.E[e[0]]).map(([k, t, cost, gain, tab]) => [t, many(w.E[k] * gain, t.toLowerCase().replace(/s$/, '')), w.E[k] * cost, tab + '|']), left: w.have - w.exUsed}),
+  attr: () => ({from: [['Attributes slot', 'slot ' + w.S.attr, POOL.attr[w.S.attr], 'slots|s-attr-' + w.S.attr], ...(w.net < 0 ? [['Paying for Assets', '', '−' + -w.net, 'qual|assets']] : []), ...exFor('attr')], on: [...ATTR].sort((x, y) => w.attr[y].base - w.attr[x].base).map(a => [ATTRNAME[a], '', w.attr[a].base, 'attr|e-attr:' + a]), left: w.aHave - w.aUsed, note: 'A die costs its own size. Race is added free afterwards.'}),
+  mast: () => ({from: [['Magic slot', MAGIC[w.S.magic], POOL.mast[w.S.magic], 'slots|s-magic-' + w.S.magic], ...exFor('mast')], on: SCHOOLS.filter(s => w.mast[s]).map(s => [s, LEVELS[w.mast[s]][0], w.mast[s], 'magic|e-school:' + s]), left: w.mHave - w.mUsed}),
+  spell: () => ({from: [['Magic slot', MAGIC[w.S.magic], POOL.spell[w.S.magic], 'slots|s-magic-' + w.S.magic], ...exFor('spell')], on: b.spells.map(x => [x.n, x.s || CLASS[x.c], w.price(x), 'magic|spells']), left: w.spHave - w.spUsed, note: 'A spell costs its force.'}),
+  skill: () => ({from: [['Skills slot', 'slot ' + w.S.skill, POOL.skill[w.S.skill], 'slots|s-skill-' + w.S.skill], ...exFor('active'), ...(b.race === 'Human' && b.human.pick === 'skill' ? [['Human bonus', '', 4, 'race|e-race:Human']] : [])], on: [...SKILLS.flatMap(s => s[1]).filter(s => w.skills[s].base).sort((x, y) => w.skills[y].cost - w.skills[x].cost).map(s => [s, die(w.skills[s].base) + (w.skills[s].off ? `, first ${w.skills[s].off} free` : ''), w.skills[s].cost, 'skill|e-skill:' + s]), ...w.branches.map(x => [x.n, die(x.val), w.aptUp, 'skill|apt'])], left: w.sHave - w.sUsed}),
+  know: () => ({from: [['Intelligence ' + die(w.attr.INT.val), `${w.attr.INT.val} times ${w.un ? 4 : w.edu === 4 ? 9 : w.edu === 2 ? 7 : 5}`, w.kHave - w.E.know * 2, 'attr|e-attr:INT'], ...exFor('know')], on: b.know.map((k, i) => [k.n || 'No subject yet', '', +k.r, `skill|f-know.${i}.n`]), left: w.kHave - w.kUsed}),
+  lang: () => ({from: [['Intelligence ' + die(w.attr.INT.val), w.un ? 'Uneducated gives none' : w.lHave - w.E.lang * 2 > w.attr.INT.val ? `${w.attr.INT.val} times 2` : '', w.un ? 0 : w.lHave - w.E.lang * 2, 'attr|e-attr:INT'], ...(w.un ? [] : exFor('lang'))], on: b.langs.map((l, i) => { const free = w.edu === 4 || w.edu === 2 && !i, r = i ? +l.r : Math.max(0, l.r - 8), t = l.lit && !free ? 2 : 0; return [l.n || (i ? 'No language yet' : 'Native language'), [i ? die(+l.r) : 'd8 is free', t ? 'reading and writing costs 2' : ''].filter(Boolean).join(', '), r + t, `skill|f-langs.${i}.n`]; }), left: w.lHave - w.lUsed}),
+  money: () => ({from: [['Resources slot', 'slot ' + w.S.res, sc(w.cash), 'slots|s-res-' + w.S.res]], on: [...(b.life ? [[b.life + ' lifestyle', '', sc(w.life), 'res|l-' + b.life]] : []), ...b.gear.map((g, i) => [g.n || 'No name yet', g.q > 1 ? `${g.q} at ${sc(num(g.c))}` : '', sc(num(g.q) * num(g.c)), `res|f-gear.${i}.n`]), ...(b.contacts.length ? [['Contacts', w.credit ? `after ${sc(w.credit)} free` : '', sc(w.cPay), 'res|contacts']] : [])], last: [w.left < 0 ? 'Over' : 'Left', sc(Math.abs(w.left))], bad: w.left < 0, note: `Up to ${sc(w.cash * .1)} can stay as cash.`})
+};
+function popup(key) {
+  const x = BOX[key](), n = x.left === undefined ? x.last[1] : Math.abs(Math.round(x.left * 10) / 10), bad = x.bad || x.left < 0, line = ([t, s, v, to]) => `<button class="ln" data-to="${esc(to)}"><span>${esc(t)}${s ? `<small>${esc(s)}</small>` : ''}</span><span>${esc(v)}</span></button>`;
+  return `<div class="pop" id="pop"><p class="lbl">Where they come from</p>${x.from.map(line).join('') || '<p class="soft">Nowhere yet.</p>'}<p class="lbl">What they went on</p>${x.on.map(line).join('') || '<p class="soft">Nothing yet.</p>'}<div class="ln tot${bad ? ' bad' : ''}"><span>${x.left === undefined ? x.last[0] : x.left < 0 ? 'Too many' : 'Left'}</span><span>${esc(n)}</span></div>${x.note ? `<p class="soft">${x.note}</p>` : ''}</div>`;
+}
+
+/* ---- spare Flaw points, offered wherever they can be used ---- */
+const EX = [['attr', 'Attribute points', 1, 1, 'attr'], ['active', 'Skill points', 1, 2, 'skill'], ['know', 'Knowledge points', 1, 2, 'skill'], ['lang', 'Language points', 1, 2, 'skill'], ['spell', 'Spell points', 1, 1, 'magic'], ['mast', 'School points', 2, 1, 'magic']];
+const exRows = tab => EX.filter(([k, , , , t]) => (!tab || t === tab) && (k !== 'spell' || w.S.magic >= 3 || w.E.spell) && (k !== 'mast' || w.S.magic >= 2 || w.E.mast)).map(([k, t, cost, gain]) => `<div class="row sk"><span>${t} <small class="soft">${cost === 2 ? '1 for 2 Flaw points' : gain + ' for 1 Flaw point'}</small></span>${stepper('extra.' + k, t, b.extra[k], b.extra[k] > 0, w.exUsed + cost <= w.have)}<big>+${+b.extra[k] * gain}</big></div>`).join('');
+function spareHere(tab) {
+  const l = w.have - w.exUsed, here = EX.filter(e => e[4] === tab && w.E[e[0]]).length; if (!w.have || !(l || here)) return '';
+  const rows = exRows(tab); return rows ? `<section class="card spare"><div class="hd2"><h3>Spare Flaw points</h3>${ct('spare', amount(w.have, w.exUsed, 'spare points'), l < 0)}</div><div>${rows}</div></section>` : '';
+}
+
+/* ---- problems, and how to fix each one ---- */
+const FIX = [
+  [/^Choose a race/, 'Pick one in the table on Slots, or open one on Race.'], [/^The slots cost/, 'Lower a slot, pick a cheaper race, or raise the build points.'],
+  [/^The human bonus/, 'Add an Asset at 2, or choose a different bonus on Race.'], [/differ by/, () => w.net > 0 ? 'Remove a Flaw, or add an Asset.' : 'Remove an Asset, or add a Flaw.'],
+  [/^More than 5 a/, 'Remove an Asset.'], [/^More than 5 f/, 'Remove a Flaw.'], [/only be taken once/, 'Remove the extra one.'], [/^Bland and|contradict/, 'Remove one of the two.'],
+  [/^Affinity needs/, 'Raise the Magic slot to 3, or remove Affinity.'], [/^Magically Res/, 'Lower the Magic slot, or remove this Asset.'], [/choose which one/, 'Choose from the list beside its name.'], [/^(Dull Sense|Amputee) \(/, 'Change the rating or the choice beside its name.'],
+  [/spare flaw points are spent/, 'Take some back, or add a Flaw.'], [/^Spell points need/, 'Take the spare points back, or raise the Magic slot.'], [/^A Null cannot learn/, 'Take the spare points back, or raise the Magic slot.'],
+  [/too many attribute/, 'Lower a die. Each size down gives back 2 points.'], [/attribute points left/, x => { const n = parseInt(x.text); return n % 2 ? 'Dice go up 2 points at a time, so an odd point can’t be used here. Move one spare Flaw point elsewhere.' : n === 2 ? 'Raise one die by one size.' : 'Raise some dice. Each size up costs 2 points.'; }],
+  [/^A Null cannot use/, 'Set every school to Forbidden, or raise the Magic slot.'], [/^Only a Conjurer/, 'Set Conjuration to Forbidden, or raise the Magic slot to 5.'], [/^A Conjurer needs/, 'Give each Forbidden school at least Adept.'], [/^A Mage can/, 'Lower one of them to Practitioner.'],
+  [/too many school/, 'Lower a school by one level.'], [/too many spell/, 'Remove a spell, or trade in a spare Flaw point.'], [/ is force /, 'Raise that school, or remove the spell.'], [/which is Forbidden/, 'Give that school a level, or remove the spell.'],
+  [/needs at least Adept/, 'Lower the skill to none, or learn the school on Magic.'], [/stops at d/, 'Lower the skill, or raise the school on Magic.'], [/^Start with one d12/, 'Lower one of them to d8, and the points come back to you.'], [/^Aptitude needs/, 'Raise one skill to d12, or remove the Asset.'], [/^Going past/, 'Raise the school to Master, or remove the branches.'],
+  [/too many skill/, 'Lower a skill. Each size down gives back 2 points.'], [/too many knowledge/, 'Lower or remove a subject.'], [/too many language/, 'Lower or remove a language.'], [/^Uneducated allows/, 'Remove the other languages and the reading and writing.'],
+  [/^Choose a lifestyle/, 'Pick how they live. 5% to 10% of the starting money is usual.'], [/over budget/, 'Remove something, or choose a cheaper lifestyle.'], [/can be kept as cash/, () => `Spend at least ${sc(Math.max(0, w.left - w.cash * .1))} more.`], [/^The contact/, 'Lower one of the contact’s ratings.'], [/more than a third/, 'Choose something cheaper, or raise the Resources slot.']
+];
+const fix = x => { const f = FIX.find(f => f[0].test(x.text))?.[1]; return typeof f === 'function' ? f(x) : f || ''; };
+// Not started yet isn't the same as wrong, so these wait until the tab has been left once.
+const UNDONE = /left to spend|^Choose a|can be kept as cash/, SPARE = /left to spend|not used|to spend\.$/;
+const showing = s => rulesOf(w, s).filter(x => b.ui.seen.includes(s) || !UNDONE.test(x.text));
+const fixes = s => { const l = showing(s); return l.length ? `<div class="fix" role="group" aria-label="To fix">${l.map(x => `<div><b>${esc(x.text)}</b> ${pg(x.page)}<br>${fix(x)}</div>`).join('')}</div>` : ''; };
+const mark = s => { if (!b.ui.seen.includes(s)) return ['', '']; const n = rulesOf(w, s).length; return n ? ['w', n, `${n} to fix`] : w.issues.some(x => x.step === s && SPARE.test(x.text)) ? ['dot', '●', 'points to spare'] : ['ok', '✓', 'finished']; };
+function seen(s) { if (!b.ui.seen.includes(s)) { b.ui.seen.push(s); keep(); } }
+function remind(s) {
+  const key = x => s + ':' + x.text.replace(/\d+/g, ''), l = rulesOf(w, s).filter(x => !b.ui.told.includes(key(x))); if (!l.length) return null;
+  b.ui.told.push(...l.map(key)); return {step: s, html: l.map(x => `${esc(x.text)} ${fix(x)}`).join(' ')};
+}
+/* Every way of moving goes through here: tabs, Next, points boxes, the drawer and the reminder. */
+function go(s, el) {
+  const away = s !== step || primer; box = ''; tip();
+  if (s !== step) { const old = step; seen(old); step = s; note = remind(old); if (note?.step === s) note = null; b.ui.last = s; keep(); spq = ''; comparing = false; item = ''; } else if (note?.step === s) note = null;
+  primer = false; if (el?.startsWith('e-')) { item = el.slice(2); if (/^(assets|flaws):/.test(item)) { qk = item.split(':')[0]; qg = 'All'; qq = ''; } if (item.startsWith('skill:')) opened.add('g' + SKILLS.findIndex(g => g[1].includes(item.slice(6)))); }
+  paint(away); if (away) { if (scrollY > $('head').offsetHeight || innerWidth > 760) scrollTo(0, 0); $('steps').querySelector('[aria-current]')?.scrollIntoView({block: 'nearest', inline: 'center'}); }
+  const t = el && $(el); if (t) { t.scrollIntoView({block: 'center'}); (t.matches('input,button,select') ? t : t.querySelector('button,input,select'))?.focus({preventScroll: true}); t.classList.add('hit'); setTimeout(() => t.classList.remove('hit'), 1600); }
+}
+
+/* ---- the tabs ---- */
+const hd = (title, counter, id_ = '') => `<div class="hd"${id_ ? ` id="${id_}"` : ''}><h3>${title}</h3>${counter}</div>`;
 const VIEW = {
   slots() {
-    const S = w.S, rows = [['attr', 'Attributes', n => POOL.attr[n]], ['skill', 'Skills', n => POOL.skill[n]], ['res', 'Resources', n => POOL.res[n].toLocaleString('en-US') + ' sc'], ['magic', 'Magic', n => MAGIC[n]]];
-    const bp = b.bp, tell = bp < 11 ? 'Below anything the book builds for a named NPC.' : bp <= 13 ? 'Weaker than a player character. Lieutenants use 11 to 13.' : bp === 14 ? 'Slightly under a player character.' : bp <= 17 ? 'A match for one player character. Leaders use 15 to 17.' : bp <= 20 ? 'Stronger than any one player character. Supervillains start at 18.' : 'Can take on the whole group.';
-    return `<section><h3>Build points</h3><div class="pick">${[[12, 'Less capable'], [15, "A player's equal"], [18, 'More powerful'], [21, 'Takes on the group']].map(([n, t]) => `<button data-bp="${n}" id="bp${n}" aria-pressed="${bp === n}">${n}, ${t}</button>`).join('')}</div>
-      <div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center">${stepper('bp', 'build points', bp, bp > 5, bp < 25)}<p>${tell} ${pg('192, 196')}</p></div></section>
-      <section><div class="lead" style="margin:0"><h3>Slots</h3>${left('build points', w.bpUsed, b.bp)}</div>
-      <table class="grid"><thead><tr><th>Cost</th>${[5, 4, 3, 2, 1].map(n => `<th scope="col">${n}</th>`).join('')}</tr></thead><tbody>
-      ${rows.map(([k, t, f]) => `<tr><th scope="row">${t}</th>${[5, 4, 3, 2, 1].map(n => `<td><button id="s-${k}-${n}" data-slot="${k}.${n}" aria-pressed="${S[k] === n}">${f(n)}</button></td>`).join('')}</tr>`).join('')}
-      <tr class="wide"><th scope="row">Race</th>${[5, 4, 3, 2, 1].map(n => `<td>${Object.keys(RACES).filter(r => RACES[r].slot === n).map(r => `<button id="r-${r}" data-race="${r}" aria-pressed="${b.race === r}">${r}</button>`).join('')}</td>`).join('')}</tr></tbody></table><div class="slim"><h3>Race and its cost</h3><div class="pick">${Object.keys(RACES).map(r => `<button id="rs-${r}" data-race="${r}" aria-pressed="${b.race === r}">${r}, ${RACES[r].slot}</button>`).join('')}</div></div></section>
+    const S = w.S, u = b.ui, rows = [['attr', 'Attributes', n => POOL.attr[n]], ['skill', 'Skills', n => POOL.skill[n]], ['res', 'Resources', n => POOL.res[n].toLocaleString('en-US') + ' sc'], ['magic', 'Magic', n => MAGIC[n]]];
+    const bp = b.bp, how = bp < 11 ? 'Below anything the book builds for a named NPC.' : bp <= 13 ? 'Weaker than a player character. Lieutenants use 11 to 13.' : bp === 14 ? 'Slightly under a player character.' : bp <= 17 ? 'A match for one player character. Leaders use 15 to 17.' : bp <= 20 ? 'Stronger than any one player character. Supervillains start at 18.' : 'Can take on the whole group.';
+    const ask = (k, l, cur) => `<div class="pick">${Object.entries(l).map(([v, t]) => `<button id="q-${k}-${v}" data-ask="${k}.${v}" aria-pressed="${cur === v}">${t[0]}</button>`).join('')}</div>`;
+    const fits = n => u.magic && CASTS[u.magic][2].includes(n) ? `<em>suits ${CASTS[u.magic][1]}</em>` : '', rs = r => suit('race', r) ? `<em>suits ${suit('race', r)}</em>` : '', even = !b.race && ['attr', 'skill', 'magic', 'res'].every(k => S[k] === 3) && bp === 15;
+    return `${!u.seen.length ? '<div class="card line"><span>First time, or been a while? The primer explains dice, steps and slots on one page.</span><button data-primer>Read the primer</button></div>' : ''}
+      <label class="nm">Name<input id="f-name" data-k="name" value="${esc(b.name)}" placeholder="You can leave this until last" autocomplete="off"></label>
+      <div class="t2"><section><h4>What do they mostly do?</h4>${ask('do', DOES, u.do)}</section><section><h4>Do they use magic?</h4>${ask('magic', CASTS, u.magic)}</section></div>
+      <section id="f-bp"><h4>How strong should they be?</h4><div class="pick">${[[12, 'less capable'], [15, 'a player’s equal'], [18, 'more powerful'], [21, 'takes on the group']].map(([n, t]) => `<button data-bp="${n}" id="bp${n}" aria-pressed="${bp === n}">${n}, ${t}</button>`).join('')}</div>
+      <div class="bp">${stepper('bp', 'build points', bp, bp > 5, bp < 25)}<p>${how} ${pg('192, 196')}</p></div></section>
+      <section>${hd('Share out the points', left('bp', 'build points', w.bpUsed, b.bp))}
+      <table class="grid"><thead><tr><th>Costs</th>${[5, 4, 3, 2, 1].map(n => `<th scope="col">${n}</th>`).join('')}</tr></thead><tbody>
+      <tr class="wide"><th scope="row">Race</th>${[5, 4, 3, 2, 1].map(n => `<td>${Object.keys(RACES).filter(r => RACES[r].slot === n).map(r => `<button id="r-${r}" data-race="${r}" aria-pressed="${b.race === r}">${r}${rs(r)}</button>`).join('')}</td>`).join('')}</tr>
+      ${rows.map(([k, t, f]) => `<tr><th scope="row">${t}</th>${[5, 4, 3, 2, 1].map(n => `<td><button id="s-${k}-${n}" data-slot="${k}.${n}" aria-pressed="${S[k] === n}">${f(n)}${k === 'magic' ? fits(n) : ''}</button></td>`).join('')}</tr>`).join('')}</tbody></table>
+      <div class="slim"><h4>Race and its cost</h4><div class="pick">${Object.keys(RACES).map(r => `<button id="rs-${r}" data-race="${r}" aria-pressed="${b.race === r}">${r}, ${RACES[r].slot}${rs(r)}</button>`).join('')}</div></div></section>
+      <div class="card">${even ? `${lbl('An even start.')} Everything but race is already at 3. That leaves exactly enough for a race that costs 3. A cheaper race leaves points to raise something else.` : `${lbl('What you have now.')} ${POOL.attr[S.attr]} points for attributes, ${POOL.skill[S.skill]} for skills, ${sc(POOL.res[S.res])} to spend, and ${MAGICWORDS[S.magic]}.`}</div>
       <p class="soft">A henchman or minion doesn't need a build. The book gives henchmen d10 + d8 and 14 health, and minions d6 + d6 and 8 to 12 health. ${pg(196)}</p>`;
   },
   race() {
-    const line = o => Object.entries(o).map(([k, n]) => `${ATTRNAME[k] || k} ${n > 0 ? '+' : '−'}${Math.abs(n)}`).join(', ');
-    return `<section>${Object.entries(RACES).sort().map(([r, d]) => `<div class="row rc"><div class="pick"><button id="r-${r}" style="width:100%" data-race="${r}" aria-pressed="${b.race === r}">${r}</button></div><div>${esc(line(d.a)) || 'No attribute changes'}${Object.keys(d.s).length ? '. ' + esc(line(d.s)) : ''}. Speed ${d.v} + half Quickness. ${esc(d.x)}</div><span class="pg">slot ${d.slot}, p. ${d.p}</span></div>`).join('')}</section>` +
-      (b.race === 'Human' ? `<section><h3>Human bonus</h3><div class="pick">${[['attr', '+1 step to an attribute'], ['skill', '4 skill points'], ['asset', 'A free rating 2 asset']].map(([k, t]) => `<button id="h-${k}" data-human="${k}" aria-pressed="${b.human.pick === k}">${t}</button>`).join('')}</div>${b.human.pick === 'attr' ? `<label style="max-width:260px">Attribute<select id="f-human.attr" data-k="human.attr" data-re>${ATTR.map(a => opt(a, b.human.attr, ATTRNAME[a])).join('')}</select></label>` : ''}</section>` : '');
+    if (comparing && cmp.length > 1) return compare();
+    const plus = o => Object.entries(o).map(([k, n]) => `${ATTRNAME[k] || k} ${n > 0 ? '+' : '−'}${Math.abs(n)}`);
+    return `${cmp.length ? `<div class="card line"><span>${cmp.length === 1 ? `${esc(cmp[0])} is ready to compare. Add one or two more.` : `${esc(cmp.join(', '))}`}</span>${cmp.length > 1 ? '<button class="fill" data-cmpgo>Compare them</button>' : ''}<button data-cmpoff>Clear</button></div>` : ''}<div>${Object.keys(RACES).sort().map(r => {
+      const d = RACES[r], x = RACEWORDS[r], all = {...d.a, ...d.s}, up = Object.fromEntries(Object.entries(all).filter(e => e[1] > 0)), dn = Object.fromEntries(Object.entries(all).filter(e => e[1] < 0)), me = b.race === r;
+      return entry('race:' + r, r, esc(x[0]), `<span class="soft gr">${me ? '<b class="tick">Chosen</b>, ' : suit('race', r) ? `Suits ${suit('race', r)}, ` : ''}${many(d.slot, 'point')}</span>`, () => {
+        const a = what(c => { c.race = ''; }), z = what(c => { c.race = r; }), min = ATTR.filter(k => d.a[k] < 0), rowsOf = [['Build points', `${a.bpUsed} of ${b.bp}`, z.bpUsed > b.bp ? `<span class="bad">${z.bpUsed} of ${b.bp}, ${z.bpUsed - b.bp} too many</span>` : `${z.bpUsed} of ${b.bp}${z.bpUsed === b.bp ? ', all spent' : ''}`], ...ATTR.filter(k => a.attr[k].val !== z.attr[k].val).map(k => [ATTRNAME[k], die(a.attr[k].val), die(z.attr[k].val)]), ...(a.health !== z.health ? [['Health', a.health, z.health]] : []), ...Object.keys(d.s).filter(s => a.skills[s].val !== z.skills[s].val).map(s => [s, die(a.skills[s].val), die(z.skills[s].val)]), ['Movement', '', z.move + ' m']];
+        return `<div class="two"><div><h4>Strengths</h4><p>${plus(up).length ? tell(plus(up).join(', ').replace(/([+−]\d)/, (m) => `${m} ${m === '+1' ? 'step' : 'steps'}`)) + '. ' : ''}${esc(x[2])}${!plus(up).length && !x[2] ? 'None.' : ''}</p></div><div><h4>Drawbacks</h4><p>${plus(dn).length ? esc(plus(dn).join(', ').replace(/(−\d)/, m => `${m} ${m === '−1' ? 'step' : 'steps'}`)) + '. ' : ''}${dn.TOU ? 'Less health. ' : ''}${min.length ? `You must buy at least ${min.map(k => `${die(4 - 2 * d.a[k])} in ${ATTRNAME[k]}`).join(', ')}. ` : ''}${esc(x[3])}${!plus(dn).length && !x[3] ? 'None.' : ''}</p></div></div>
+          <div class="two"><div><h4>Suits</h4><p>${esc(x[1])}.</p></div></div><div class="rip"><h4>What it ${me ? 'does' : 'would do'} to this NPC</h4><table class="ba"><tr><td></td><td>Without a race</td><td class="soft">As ${/^[AEIOU]/.test(r) ? 'an' : 'a'} ${r}</td></tr>${rowsOf.map(l => `<tr><td>${l[0]}</td><td>${l[1]}</td><td>${l[2]}</td></tr>`).join('')}</table></div>
+          ${r === 'Human' && me ? human() : ''}<div class="pick"><button class="fill" id="r-${r}" data-race="${r}"${me ? ' aria-pressed="true"' : ''}>${me ? 'Chosen' : 'Choose ' + r}</button><button id="c-${r}" data-cmp="${r}"${!cmp.includes(r) && cmp.length > 2 ? ' disabled' : ''}>${cmp.includes(r) ? 'Take out of the comparison' : 'Compare'}</button>${pg(d.p)}</div>`;
+      });
+    }).join('')}</div>${b.race === 'Human' && item !== 'race:Human' ? `<section class="card">${human()}</section>` : ''}`;
   },
   qual() {
-    const list = (k, from, t) => `<section><div class="lead" style="margin:0"><h3>${t}</h3><span>${b[k].length} of 5, ${k === 'assets' ? w.aSum : w.fSum} points</span></div><div>${b[k].map((x, i) => {
-      const d = from.find(z => z[0] === x.n) || ['', [2, 4, 6, 8], '', ''];
-      return `<div class="row ql"><div>${esc(x.n)} ${d[2] ? pg(d[2]) : ''}<small>${esc(d[3])}</small></div><select id="f-${k}.${i}.r" data-k="${k}.${i}.r" data-n data-re aria-label="Rating of ${esc(x.n)}">${d[1].map(r => opt(r, x.r)).join('')}</select>${d[4] ? `<select id="f-${k}.${i}.pick" data-k="${k}.${i}.pick" data-re aria-label="Which one, for ${esc(x.n)}">${opt('', x.pick || '', 'Choose')}${d[4].map(o => opt(o, x.pick, ATTRNAME[o])).join('')}</select>` : inp(`${k}.${i}.note`, (d[5] || 'Note') + ', for ' + x.n, d[5] || 'Note')}<button class="x" data-rm="${k}.${i}" aria-label="Remove ${esc(x.n)}">×</button></div>`;
-    }).join('')}</div><select id="add-${k}" data-addq="${k}" aria-label="Add ${k === 'assets' ? 'an asset' : 'a flaw'}">${opt('', '', k === 'assets' ? 'Add an asset' : 'Add a flaw')}${from.map(d => opt(d[0], '', `${d[0]} (${d[1].join(', ')})`)).join('')}</select></section>`;
-    const ex = [['attr', 'Attribute points', 1, 1], ['active', 'Skill points', 1, 2], ['know', 'Knowledge points', 1, 2], ['lang', 'Language points', 1, 2], ['spell', 'Spell points', 1, 1], ['mast', 'School points', 2, 1]];
-    return list('assets', ASSETS, 'Assets') + list('flaws', FLAWS, 'Flaws') +
-      `<section><h3>${w.net < 0 ? `Assets cost ${-w.net} attribute points` : w.net > 0 ? `${w.net} spare ${w.net === 1 ? 'point' : 'points'} from flaws` : 'Assets and flaws balance'}</h3>
-      ${w.have ? `<div>${ex.filter(([k]) => k !== 'spell' && k !== 'mast' || w.S.magic >= (k === 'spell' ? 3 : 2)).map(([k, t, cost, gain]) => `<div class="row sk"><span>${t} <span class="soft">${cost === 2 ? '1 for 2 flaw points' : gain + ' for 1 flaw point'}</span></span>${stepper('extra.' + k, t, b.extra[k], b.extra[k] > 0, w.exUsed + cost <= w.have)}<big>+${+b.extra[k] * gain}</big></div>`).join('')}</div><p>${left('flaw points', w.exUsed, w.have)}</p>` : '<p class="soft">If flaws outweigh assets, the difference can be spent here on attributes, skills or magic, up to 6.</p>'}</section>`;
+    const chosen = (k, list, t) => `<section>${hd(t, ct(k, `${b[k].length} of 5 ${t}, ${many(k === 'assets' ? w.aSum : w.fSum, 'point')}`, b[k].length > 5 || (k === 'assets' ? w.net < -6 : w.net > 6)), k)}<div>${b[k].map((x, i) => {
+      const d = list.find(z => z[0] === x.n) || ['', [2, 4, 6, 8], '', ''];
+      return `<div class="row ql"><button class="gh" data-to="qual|e-${k}:${esc(x.n)}"><span class="gn">${esc(x.n)}</span><small>${esc(QUALWORDS[x.n]?.[1] || '')}</small></button><select id="f-${k}.${i}.r" data-k="${k}.${i}.r" data-n data-re aria-label="Rating of ${esc(x.n)}">${d[1].map(r => opt(r, x.r)).join('')}</select>${d[4] ? `<select id="f-${k}.${i}.pick" data-k="${k}.${i}.pick" data-re aria-label="Which one, for ${esc(x.n)}">${opt('', x.pick || '', 'Choose')}${d[4].map(o => opt(o, x.pick, ATTRNAME[o])).join('')}</select>` : d[5] || x.note ? inp(`${k}.${i}.note`, (d[5] || 'Note') + ', for ' + x.n, d[5] || 'Note') : '<span></span>'}<button class="x" data-rm="${k}.${i}" aria-label="Remove ${esc(x.n)}">×</button></div>`;
+    }).join('') || '<p class="soft none">None yet.</p>'}</div></section>`;
+    const spare = w.have - w.exUsed, line = w.net < 0 ? `Your Assets cost ${-w.net} more than your Flaws give. ${-w.net > 6 ? 'The limit is 6.' : `${many(-w.net, 'attribute point')} will pay for that.`}` : w.have ? spare > 0 ? `${many(spare, 'spare Flaw point')}. Hold on to ${spare === 1 ? 'it' : 'them'}. You will be offered a use for ${spare === 1 ? 'it' : 'them'} on Attributes, Magic and Skills.` : 'All your spare Flaw points are in use.' : b.assets.length ? 'Your Flaws pay for your Assets exactly.' : '';
+    const L = qk === 'assets' ? ASSETS : FLAWS, one = qk === 'assets' ? 'an asset' : 'a flaw', hit = L.filter(d => (qg === 'All' || QUALGROUPS[qk][QUALWORDS[d[0]][0]] === qg) && (d[0] + ' ' + QUALWORDS[d[0]].slice(1, 4).join(' ')).toLowerCase().includes(qq.toLowerCase().trim()));
+    return chosen('assets', ASSETS, 'Assets') + chosen('flaws', FLAWS, 'Flaws') + (line ? `<div class="card" id="spare"><p>${line}</p>${w.have ? `<details data-d="spare"${opened.has('spare') ? ' open' : ''}><summary><span>Use them here instead</span></summary>${exRows()}</details>` : ''}</div>` : '') +
+      `<section id="browse"><div class="pick"><button id="qk-assets" data-qk="assets" aria-pressed="${qk === 'assets'}">Assets, ${ASSETS.length}</button><button id="qk-flaws" data-qk="flaws" aria-pressed="${qk === 'flaws'}">Flaws, ${FLAWS.length}</button></div>
+      <input id="qq" type="search" placeholder="Find ${one}" aria-label="Find ${one}" value="${esc(qq)}"><div class="pick sm">${['All', ...QUALGROUPS[qk]].map((g, i) => `<button id="qg-${i}" data-qg="${esc(g)}" aria-pressed="${qg === g}">${g}</button>`).join('')}</div>
+      <div>${hit.map(d => quality(qk, d)).join('') || `<p class="soft">Nothing matches. ${qg !== 'All' ? '<button data-qg="All">Look in every group</button>' : ''}</p>`}</div></section>`;
   },
   attr() {
-    return `<div>${ATTR.map(a => { const x = w.attr[a]; return `<div class="row at"><span style="font-size:20px">${ATTRNAME[a]}</span>${stepper('attr.' + a, ATTRNAME[a], die(x.base), x.base > x.min, x.base < x.max)}<span class="soft">${steps_(x.mod)}</span><big>${die(x.val)}</big></div>`; }).join('')}</div>
-    <p class="soft">Each die costs its own size: d8 costs 8 points. Buy between d4 and d12, then race is added, and the result can't fall below d4. ${pg(22)}</p>`;
+    const row = a => { const x = w.attr[a], t = ATTRWORDS[a]; return entry('attr:' + a, ATTRNAME[a] + suits('attr', a), esc(t[0]) + (x.mod ? `. ${b.race && RACES[b.race].a[a] ? b.race : 'Bonus'} ${steps_(x.mod)}` : ''), `${stepper('attr.' + a, ATTRNAME[a], die(x.base), x.base > x.min, x.base < x.max)}<big>${die(x.val)}</big>`, () => `<p>${lbl('In play.')} ${esc(t[1])} ${pg(t[3])}</p><p>${lbl('How high.')} ${esc(t[2])}</p><p>${lbl('One step more.')} ${x.base < x.max ? `Buying ${die(x.base + 2)} costs 2 more points${x.mod ? ` and would make it ${die(x.val + 2)}` : ''}.${a === 'TOU' || a === 'WIL' ? ' It also adds 2 health.' : a === 'INT' ? ` It also adds ${2 * (w.un ? 4 : w.edu === 4 ? 9 : w.edu === 2 ? 7 : 5)} knowledge points.` : a === 'QUI' ? ' It also adds 1 m of movement.' : ''}` : 'This is as high as it can start.'}</p>`, 'at'); };
+    return `${spareHere('attr')}<div class="card facts"><span>${lbl('Health')} ${w.health}</span><span>${wd('initiative', 'Initiative')} ${esc(w.init)}</span><span>${lbl('Movement')} ${w.race ? w.move + ' m' : 'needs a race'}</span></div>
+      <section>${hd('Buy the dice', left('attr', 'attribute points', w.aUsed, w.aHave))}<p>Each die costs its own size, so a d8 costs 8. ${b.race ? `Your ${b.race} ${wd('step', 'steps')} are added free in the last column.` : 'A race adds its steps free in the last column.'}</p>
+      ${[['Body', ['STR', 'DEX', 'QUI', 'TOU']], ['Mind', ['INT', 'AWR', 'WIL', 'CHA']]].map(([t, l]) => `<div><div class="grp"><span>${t}</span><i class="cols2"><span>you buy</span><span>with race</span></i></div>${l.map(row).join('')}</div>`).join('')}</section>`;
   },
   magic() {
     const m = w.S.magic;
-    if (m <= 1) return `<p>This NPC is a Null. No spells, no schools, and magic items don't work for them. ${pg(24)}</p>`;
-    if (m === 2 && !w.mHave && !w.mUsed && !b.spells.length) return `<p>This NPC is Mundane, with no spells or schools. Passive magic items still work, such as a flaming sword. Two spare flaw points would buy a school point on the Qualities step. ${pg(24)}</p>`;
-    const by = {}; for (const [n, c, f] of SPELLS) ((by[CLASS[c]] ||= {})[c] ||= []).push([n, f]);
-    const has = (s, n) => b.spells.some(x => x.n === n && CLASS[x.c] === s), own = b.spells.map((x, i) => [x, i]).filter(([x]) => x.s);
-    return `<section><div class="lead" style="margin:0"><h3>Schools</h3>${left('school points', w.mUsed, w.mHave)}</div><div>${SCHOOLS.map(s => `<div class="row" style="grid-template-columns:minmax(112px,1fr) minmax(0,300px)"><span style="font-size:20px">${s}</span><select id="f-mast.${s}" data-k="mast.${s}" data-n data-re aria-label="Mastery of ${s}"${m < 5 && s === 'Conjuration' && !w.mast[s] ? ' disabled' : ''}>${[[0, 'Forbidden'], [1, 'Adept, 1 point'], [2, 'Practitioner, 2 points'], [4, 'Master, 4 points']].map(([v, t]) => opt(v, w.mast[s], t)).join('')}</select></div>`).join('')}</div>
-      <p class="soft">Adept: force 3, skill d6. Practitioner: force 6, skill d12, first 2 skill points free. Master: no limits, first 4 skill points free. ${pg(25)}</p></section>
-      <section><div class="lead" style="margin:0"><h3>Spells</h3>${left('spell points', w.spUsed, w.spHave)}</div>
-      ${b.spells.length ? `<p>${b.spells.map(x => `${esc(x.n)} (${esc(x.f)})`).join(', ')}</p>` : ''}
-      <input id="spq" type="search" placeholder="Find a spell" aria-label="Find a spell" value="${esc(spq)}">
-      <div>${SCHOOLS.filter(s => w.mast[s] || b.spells.some(x => CLASS[x.c] === s)).map(s => {
-        const cap = LEVELS[w.mast[s]][2], n = b.spells.filter(x => (x.s || CLASS[x.c]) === s).length, hit = l => l.filter(([t]) => t.toLowerCase().includes(spq.toLowerCase()));
-        const inner = Object.entries(by[s]).map(([c, l]) => { const r = hit(l); return r.length ? `<h3 style="font-size:18px;font-style:italic;margin:12px 0 2px">${c}</h3><div class="sp">${r.map(([t, f]) => { const on = has(s, t), p = w.price({n: t, c, f}), no = !on && f > cap; return `<label class="chk${no ? ' off' : ''}"><input type="checkbox" id="sp-${esc(c + t)}" data-spell="${esc(c + '|' + t + '|' + f)}"${on ? ' checked' : ''}${no ? ' disabled' : ''}>${esc(t)}<i>${+p}</i></label>`; }).join('')}</div>` : ''; }).join('');
-        return `<details data-d="${s}"${opened.has(s) || spq ? ' open' : ''}><summary><span>${s}</span><span class="soft" style="font-size:16px">${n} known</span></summary>${inner || '<p class="soft">No spell here matches.</p>'}<p style="height:14px"></p></details>`;
-      }).join('') || '<p class="soft">Give at least one school a mastery level to see its spells.</p>'}</div>
-      ${own.map(([x, i]) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto 44px"><span>${esc(x.n)}</span><span class="soft">${esc(x.s)}, force ${esc(x.f)}</span><button class="x" data-rm="spells.${i}" aria-label="Remove ${esc(x.n)}">×</button></div>`).join('')}
-      <form id="ownsp" class="cols"><input id="os-n" placeholder="Your own spell" aria-label="Your own spell"><select id="os-s" aria-label="School">${SCHOOLS.map(s => opt(s, '')).join('')}</select><select id="os-f" aria-label="Force">${[1, 2, 3, 4, 5, 6].map(n => opt(n, 1, 'Force ' + n)).join('')}</select><button>Add spell</button></form>
-      <p class="soft">What each spell does starts on p. 106. The number beside a spell is what it costs this NPC.</p></section>`;
+    if (m <= 1 && !w.mUsed && !b.spells.length) return `<div class="card"><p>This NPC is a Null. No spells, no schools, and magic items don't work for them. To change that, raise Magic on Slots. ${pg(24)}</p></div>`;
+    if (m === 2 && !w.mHave && !w.mUsed && !b.spells.length) return `${spareHere('magic')}<div class="card"><p>This NPC is Mundane, with no spells or schools. Simple magic items still work, such as a flaming sword. Two spare Flaw points would buy a school point. ${pg(24)}</p></div>`;
+    const closed = s => m < 5 && s === 'Conjuration' && !w.mast[s];
+    return `${spareHere('magic')}<section>${hd('Schools', left('mast', 'school points', w.mUsed, w.mHave))}<div>${SCHOOLS.map(s => `<div class="row sch" id="e-school:${s}"><span>${s}${suits('school', s)}<br><small class="soft">${SCHOOLWORDS[s]}</small></span>${closed(s) ? '<span class="soft">Closed</span>' : `<select id="f-mast.${s}" data-k="mast.${s}" data-n data-re aria-label="Level in ${s}">${[[0, 'Forbidden'], [1, 'Adept, 1 point'], [2, 'Practitioner, 2 points'], [4, 'Master, 4 points']].map(([v, t]) => opt(v, w.mast[s], t)).join('')}</select>`}</div>`).join('')}</div></section>
+      <details data-d="levels" class="card"${opened.has('levels') || !w.mUsed ? ' open' : ''}><summary><span>What the levels mean</span></summary><table class="w"><tr><th>Level<th>Costs<th>Strongest spell<th>Best skill die<th>Free skill points</tr><tr><td>Adept<td>1<td>Force 3<td>d6<td>None</tr><tr><td>Practitioner<td>2<td>Force 6<td>d12<td>2</tr><tr><td>Master<td>4<td>No limit<td>No limit<td>4</tr></table><p class="soft">${m === 3 ? 'With 3 points: one Practitioner and one Adept, or three Adepts.' : m === 4 ? 'A Mage can be Master of one school only.' : m === 5 ? 'A Conjurer needs at least Adept in all five schools.' : ''} ${pg(25)}</p></details>
+      ${spells()}`;
   },
   skill() {
-    const lim = `<p class="soft">Start with one d12 and two d10s, or four d10s. Everything else is d8 or lower. Race is added after that. ${pg(26)}</p>`;
-    return `<section><div class="lead" style="margin:0"><h3>Active skills</h3>${left('skill points', w.sUsed, w.sHave)}</div>${lim}${SKILLS.map(([g, l]) => `<h3 style="font-size:19px;font-style:italic;margin-top:12px">${g}</h3><div>${l.map(s => { const x = w.skills[s], L = SCHOOLS.includes(s) ? LEVELS[w.mast[s]][1] : 12; return `<div class="row sk"><span>${s}${x.mod ? ` <span class="soft">${steps_(x.mod)}</span>` : ''}${x.off ? ` <span class="soft">first ${x.off} free</span>` : ''}</span>${stepper('skills.' + s, s, x.base ? die(x.base) : 'none', x.base > 0, x.base < Math.min(12, L))}<big>${x.val ? die(x.val) : ''}</big></div>`; }).join('')}</div>`).join('')}</section>
-    ${w.apt ? `<section><h3>Aptitude</h3>${w.top ? `<p>Branches of ${esc(w.top)} at d12+d${w.aptUp}, ${w.aptUp} skill points each.</p><div class="sp">${[...new Set([...BRANCHES[w.top].split(','), ...b.branches])].map(n => `<label class="chk"><input type="checkbox" id="br-${esc(n)}" data-branch="${esc(n)}"${b.branches.includes(n) ? ' checked' : ''}>${esc(n)}</label>`).join('')}</div>` : '<p class="soft">Raise one skill to d12, then choose its branches here.</p>'}</section>` : ''}
-    <section><div class="lead" style="margin:0"><h3>Knowledge</h3>${left('knowledge points', w.kUsed, w.kHave)}</div><div>${b.know.map((k, i) => `<div class="row kn">${inp(`know.${i}.n`, 'Subject', 'Subject')}${stepper(`know.${i}.r`, k.n || 'this subject', die(+k.r), k.r > 2, k.r < 12)}<button class="x" data-rm="know.${i}" aria-label="Remove ${esc(k.n || 'subject')}">×</button></div>`).join('')}</div><button id="addk" data-add="know" style="justify-self:start">Add a subject</button></section>
-    <section><div class="lead" style="margin:0"><h3>Languages</h3>${left('language points', w.lUsed, w.lHave)}</div><div>${b.langs.map((l, i) => { const free = w.edu === 4 || w.edu === 2 && !i; return `<div class="row la">${inp(`langs.${i}.n`, 'Language', i ? 'Language' : 'Native language')}${stepper(`langs.${i}.r`, l.n || 'this language', die(+l.r), l.r > (i ? 2 : 8), l.r < 12)}<label class="chk"><input type="checkbox" id="f-langs.${i}.lit" data-k="langs.${i}.lit" data-re${l.lit || free ? ' checked' : ''}${free ? ' disabled' : ''}>Reads and writes</label>${i ? `<button class="x" data-rm="langs.${i}" aria-label="Remove ${esc(l.n || 'language')}">×</button>` : '<span></span>'}</div>`; }).join('')}</div><button id="addl" data-add="langs" style="justify-self:start">Add a language</button><p class="soft">The native language starts free at d8. Reading and writing costs 2 points a language. ${pg(26)}</p></section>`;
+    const used = s => w.skills[s].base > 0, mods = Object.keys(w.race?.s || {}).length > 0, d12 = SKILLS.flatMap(g => g[1]).filter(s => w.skills[s].base >= 12).length, d10 = SKILLS.flatMap(g => g[1]).filter(s => w.skills[s].base === 10).length, word = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][n] || n;
+    const best = d12 ? `${word(d12)} d12 of one, and ${word(d10)} d10${d10 === 1 ? '' : 's'} of two` : `${word(d10)} d10${d10 === 1 ? '' : 's'} of four, or raise one to d12 and keep two`;
+    const row = s => { const x = w.skills[s], t = SKILLWORDS[s], L = SCHOOLS.includes(s) ? LEVELS[w.mast[s]][1] : 12, A = w.attr[t[2]], B = t[4] && w.attr[t[4]]; return entry('skill:' + s, s + (x.mod ? ` <small class="soft">${steps_(x.mod)}</small>` : ''), esc(t[0]) + (SCHOOLS.includes(s) ? L ? `. ${x.off ? `First ${x.off} points free` : ''}${L < 12 ? 'Adept stops at d6' : ''}` : '. Needs the school first' : ''), `${stepper('skills.' + s, s, x.base ? die(x.base) : 'none', x.base > 0, x.base < Math.min(12, L))}${mods ? `<big>${x.val && x.mod ? die(x.val) : ''}</big>` : ''}`, () => `<p>${lbl('In play.')} ${esc(t[1])} ${pg(t[5])}</p><div class="rip"><h4>What a roll looks like for this NPC</h4><p>${x.val ? `${s} ${die(x.val)} + ` : ''}${ATTRNAME[t[2]]} ${die(A.val)}${x.val ? '' : ', with no skill die to add'}. ${B ? `${esc(t[3])}, the GM may ask for ${ATTRNAME[t[4]]} ${die(B.val)} instead.` : ''} ${pg(42)}</p></div>${x.base ? `<p>${lbl(`How good is ${die(x.base)}?`)} That is ${DICEWORDS[x.base]}.</p>` : ''}${x.base < Math.min(12, L) ? `<p>Goes up one ${wd('step', 'step')} for ${what(c => { c.skills[s] = x.base + 2; }).skills[s].cost - x.cost || 'no'} more points.</p>` : ''}`, 'at'); };
+    const groups = SKILLS.map((g, i) => [...g, i]).sort((a, c) => !!suit('group', c[0]) - !!suit('group', a[0]));
+    const list = groups.map(([g, l, i]) => { const all = suit('group', g) || opened.has('g' + i) || !b.ui.do && i < 2, show = all ? l : l.filter(s => used(s) || suit('skill', s) || item === 'skill:' + s), rest = l.length - show.length; return `<div><div class="grp"><span>${g}</span><i>${suit('group', g) ? 'suits ' + suit('group', g) : l.some(used) ? `${l.filter(used).length} in use` : ''}</i></div>${show.map(row).join('')}${rest ? `<button class="foldb" id="gs-${i}" data-group="${i}"><span>${show.length ? `${rest} more` : many(rest, 'skill')}</span><i>⌄</i></button>` : ''}</div>`; }).join('');
+    return `${spareHere('skill')}<section>${hd('Active skills', left('skill', 'skill points', w.sUsed, w.sHave))}<div class="card">${lbl('Your best dice:')} ${best}. Everything else can go up to d8. Race is added after that. ${pg(26)}</div>${list}</section>
+    ${w.apt ? `<section id="apt"><h3>Aptitude</h3>${w.top ? `<p>Branches of ${esc(w.top)} at d12+d${w.aptUp}, ${w.aptUp} skill points each.</p><div class="sp">${[...new Set([...BRANCHES[w.top].split(','), ...b.branches])].map(n => `<label class="chk"><input type="checkbox" id="br-${esc(n)}" data-branch="${esc(n)}"${b.branches.includes(n) ? ' checked' : ''}>${esc(n)}</label>`).join('')}</div>` : '<p class="soft">Raise one skill to d12, then choose its branches here.</p>'}</section>` : ''}
+    <div class="lbl wait">Details that can wait</div>
+    <section>${hd('Knowledge', left('know', 'knowledge points', w.kUsed, w.kHave))}<p>Things they know but can’t necessarily do. Someone can know everything about music and still play badly. Intelligence ${die(w.attr.INT.val)} gives ${w.kHave - w.E.know * 2} points. ${pg(26)}</p><div>${b.know.map((k, i) => `<div class="row kn">${inp(`know.${i}.n`, 'Subject', 'Subject')}${stepper(`know.${i}.r`, k.n || 'this subject', die(+k.r), k.r > 2, k.r < 12)}<button class="x" data-rm="know.${i}" aria-label="Remove ${esc(k.n || 'subject')}">×</button></div>`).join('')}</div><button id="addk" class="self" data-add="know">Add a subject</button></section>
+    <section>${hd('Languages', left('lang', 'language points', w.lUsed, w.lHave))}<p>The native language is free at d8, which is fluent. Reading and writing is separate, and costs 2 points for each language. ${pg(26)}</p><div>${b.langs.map((l, i) => { const free = w.edu === 4 || w.edu === 2 && !i; return `<div class="row la">${inp(`langs.${i}.n`, 'Language', i ? 'Language' : 'Native language')}${stepper(`langs.${i}.r`, l.n || 'this language', die(+l.r), l.r > (i ? 2 : 8), l.r < 12)}<label class="chk"><input type="checkbox" id="f-langs.${i}.lit" data-k="langs.${i}.lit" data-re${l.lit || free ? ' checked' : ''}${free ? ' disabled' : ''}>Reads and writes</label>${i ? `<button class="x" data-rm="langs.${i}" aria-label="Remove ${esc(l.n || 'language')}">×</button>` : '<span></span>'}</div>`; }).join('')}</div><button id="addl" class="self" data-add="langs">Add a language</button></section>`;
   },
   res() {
-    const kind = g => g.k === 'w' ? [['d', 'Damage'], ['p', 'AP'], ['g', 'Range'], ['t', 'Special']] : g.k === 'a' ? [['d', 'Roll'], ['x', 'Dex'], ['s', 'Skill'], ['e', 'Drain'], ['o', 'Conceal']] : [];
-    return `<section><h3>Lifestyle</h3><div class="pick">${Object.entries(LIFE).map(([l, c]) => `<button id="l-${l}" data-life="${l}" aria-pressed="${b.life === l}">${l}, ${c.toLocaleString('en-US')} sc</button>`).join('')}</div><p class="soft">The book suggests 5% to 10% of starting money. ${pg(141)}</p></section>
-    <section><div class="lead" style="margin:0"><h3>Gear</h3><span class="left${w.left < 0 ? ' bad' : ''}">${w.left < 0 ? sc(-w.left) + ' over' : sc(w.left) + ' left of ' + sc(w.cash)}</span></div>
-    <p class="soft">Spend at least 90%. No single item over ${sc(w.third)}. Pick from the book's lists or type anything, then set the price. ${pg(27)}</p>
-    <form id="addg" class="add"><input id="gq" list="goods" placeholder="Weapon, armor or item" aria-label="Weapon, armor or item" autocomplete="off"><button>Add</button></form><datalist id="goods">${goods}</datalist>
-    <div>${b.gear.map((g, i) => `<div class="row ge">${inp(`gear.${i}.n`, 'Item', 'Item')}${inp(`gear.${i}.q`, 'Number of ' + g.n, '1', 'data-n inputmode="numeric"')}${inp(`gear.${i}.c`, 'Price each of ' + g.n, 'Price', 'data-n inputmode="decimal"')}<button class="x" data-rm="gear.${i}" aria-label="Remove ${esc(g.n)}">×</button>${g.k ? `<div class="more">${kind(g).map(([k, t]) => `<label>${t}${inp(`gear.${i}.${k}`, t + ' of ' + g.n)}</label>`).join('')}</div>` : ''}</div>`).join('')}</div>
-    <p class="soft">The three boxes are name, number and price each in schillings. For a modified weapon or magitech cloth, change the price and stats by hand. ${pg('163 to 175')}</p></section>
-    <section><div class="lead" style="margin:0"><h3>Contacts</h3><span>${w.credit ? sc(w.credit) + ' free' : 'None free'}</span></div><div>${b.contacts.map((c, i) => `<div class="row co">${inp(`contacts.${i}.n`, 'Contact', 'Name or role')}${[['i', 'Influence'], ['l', 'Loyalty'], ['a', 'Ability']].map(([k, t]) => `<label>${t}<select id="f-contacts.${i}.${k}" data-k="contacts.${i}.${k}" data-n data-re>${[1, 2, 3, 4].map(n => opt(n, c[k])).join('')}</select></label>`).join('')}<span class="soft">${sc(w.cPrice(c))}</span><button class="x" data-rm="contacts.${i}" aria-label="Remove contact ${esc(c.n)}">×</button></div>`).join('')}</div><button id="addc" data-add="contacts" style="justify-self:start">Add a contact</button><p class="soft">These are people this NPC knows. ${pg(194)}</p></section>`;
+    return `<section><h3>Lifestyle</h3><div class="pick">${Object.entries(LIFE).map(([l, c]) => `<button id="l-${l}" data-life="${l}" aria-pressed="${b.life === l}">${l}, ${c.toLocaleString('en-US')} sc</button>`).join('')}</div><p>${b.life ? `${lbl(esc(b.life) + '.')} ${tell(LIFEWORDS[b.life])}` : `How they live day to day. The book suggests 5% to 10% of the starting money, here ${sc(w.cash * .05)} to ${sc(w.cash * .1)}.`} ${pg(141)}</p></section>
+    ${gear()}
+    <section id="contacts">${hd('Contacts', `<span>${w.credit ? sc(w.credit) + ' free' : 'None free'}</span>`)}<p>${CONTACTWORDS} ${pg(194)}</p><div>${b.contacts.map((c, i) => `<div class="row co">${inp(`contacts.${i}.n`, 'Contact', 'Name or role')}${[['i', 'Influence'], ['l', 'Loyalty'], ['a', 'Ability']].map(([k, t]) => `<label>${t}<select id="f-contacts.${i}.${k}" data-k="contacts.${i}.${k}" data-n data-re>${[1, 2, 3, 4].map(n => opt(n, c[k])).join('')}</select></label>`).join('')}<span class="soft">${sc(w.cPrice(c))}</span><button class="x" data-rm="contacts.${i}" aria-label="Remove contact ${esc(c.n)}">×</button></div>`).join('')}</div><button id="addc" class="self" data-add="contacts">Add a contact</button></section>`;
   },
   done() {
     const by = {}; for (const h of houses) (by[h.king || 'No kingdom'] ||= []).push(h);
-    return `<section><h3>House and title</h3><div class="cols" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))"><label>House<select id="f-house" data-k="house" data-re>${opt('', b.house, 'No house')}${b.house && !houseOf(b.house) ? opt(b.house, b.house, `${b.house}, not on the site now`) : ''}${Object.entries(by).map(([k, l]) => `<optgroup label="${esc(k)}">${l.map(h => opt(h.id, b.house, houseName(h))).join('')}</optgroup>`).join('')}</select></label>${b.house ? `<label>Kingdom<input value="${esc(houseOf(b.house)?.king || '')}" readonly tabindex="-1"></label>` : `<label>Nationality${inp('nation', 'Nationality')}</label>`}<label>Title or role${inp('title', 'Title or role')}</label></div>
-    <p class="soft">These are the houses on your site. To add or rename one, use <b>Houses</b> on the Family Trees page.</p></section>
-    <section><h3>Looks and beliefs</h3><div class="cols">${[['age', 'Age'], ['gender', 'Gender'], ['height', 'Height'], ['weight', 'Weight'], ['eyes', 'Eyes'], ['hair', 'Hair'], ['religion', 'Religion']].map(([k, t]) => `<label>${t}${inp(k, t)}</label>`).join('')}</div></section>
-    <section><h3>Silhouette</h3><details data-d="face"${opened.has('face') ? ' open' : ''}><summary><span style="display:flex;gap:14px;align-items:center;font-size:17px">${b.silhouette ? `<img src="../silhouettes/${esc(b.silhouette)}.webp" alt="" style="height:84px${b.silhouetteFlipped ? ';transform:scaleX(-1)' : ''}">Change the silhouette` : 'Choose a silhouette'}</span></summary>
-      <div class="pick" style="margin:10px 0"><button data-face="" aria-pressed="${!b.silhouette}">None</button><button data-turn aria-pressed="${!!b.silhouetteFlipped}">Face the other way</button></div>
-      ${opened.has('face') ? Object.entries(FACES).map(([k, l]) => `<h3 style="font-size:18px;font-style:italic;margin:12px 0 6px">${{woman: 'Women', man: 'Men', child: 'Children'}[k]}</h3><div class="faces">${l.map((n, i) => `<button id="face-${n}" data-face="bache-${n}" aria-pressed="${b.silhouette === 'bache-' + n}" aria-label="${{woman: 'Woman', man: 'Man', child: 'Child'}[k]} ${i + 1}"><img src="../silhouettes/bache-${n}.webp" alt="" loading="lazy"${b.silhouetteFlipped ? ' style="transform:scaleX(-1)"' : ''}></button>`).join('')}</div>`).join('') : ''}</details></section>
-    <section><label><span class="h" style="font-size:22px">Notes</span><textarea id="f-notes" data-k="notes" rows="10">${esc(b.notes)}</textarea></label><p class="soft">Notes are printed on the PDF.</p></section>
-    <section><h3>Finished?</h3><p>Add this NPC to a family tree to put them on your site. They start hidden from every player, and their stats and notes go into your GM notes.</p><button id="tree" class="fill" style="justify-self:start">Add to a family tree</button>
-      <p>The PDF is fillable, so you can still change it later. <b>Add from PDFs</b> in your NPC tracker files it there.</p><button id="pdf2" style="justify-self:start">Save PDF sheet</button></section>`;
+    const bad = rulesOf(w), spare = w.issues.filter(x => x.kind !== 'rule' && SPARE.test(x.text)), odd = w.issues.filter(x => x.kind !== 'rule' && !SPARE.test(x.text) && x.step !== 'done'), blankOnes = [['house', 'house'], ['title', 'title'], ['silhouette', 'silhouette'], ['notes', 'notes']].filter(([k]) => !b[k]).map(x => x[1]); if (!b.name.trim()) blankOnes.unshift('name');
+    const to = x => /spare flaw .* to spend/.test(x.text) ? 'skill' : x.step; // where they are easiest to use
+    const lines = l => l.map(x => `<div class="row chkl"><span>${esc(x.text)}${x.kind === 'rule' ? ` <small class="soft">${fix(x)}</small>` : ''}</span><button data-go="${to(x)}">Go to ${TAB[to(x)]}</button></div>`).join('');
+    return `<div class="card check"><h3>${bad.length ? 'Before you finish' : 'Everything fits the rules'}</h3>${bad.length ? `<h4>To fix</h4>${lines(bad)}` : ''}${spare.length ? `<h4>Points you could still use</h4>${lines(spare)}` : bad.length ? '' : '<p>No points left over.</p>'}${odd.length ? `<h4>Worth a look</h4>${lines(odd)}` : ''}${blankOnes.length ? `<p>Still blank: ${blankOnes.join(', ')}. None of them are needed to save.</p>` : ''}${bad.length ? '<p class="soft">You can save the sheet anyway. It is your game.</p>' : ''}</div>
+    <section><h3>House and title</h3><div class="cols wide2"><label>House<select id="f-house" data-k="house" data-re>${opt('', b.house, 'No house')}${b.house && !houseOf(b.house) ? opt(b.house, b.house, `${b.house}, not on the site now`) : ''}${Object.entries(by).map(([k, l]) => `<optgroup label="${esc(k)}">${l.map(h => opt(h.id, b.house, houseName(h))).join('')}</optgroup>`).join('')}</select></label>${b.house ? `<label>Kingdom<input value="${esc(houseOf(b.house)?.king || '')}" readonly tabindex="-1"></label>` : `<label>Nationality${inp('nation', 'Nationality')}</label>`}<label>Title or role${inp('title', 'Title or role')}</label></div>
+    <p class="soft">These are the houses on your site. To add or rename one, use Houses on the Family Trees page.</p></section>
+    <div><details data-d="looks"${opened.has('looks') ? ' open' : ''}><summary><span>Looks and beliefs</span></summary><div class="cols pad">${[['age', 'Age'], ['gender', 'Gender'], ['height', 'Height'], ['weight', 'Weight'], ['eyes', 'Eyes'], ['hair', 'Hair'], ['religion', 'Religion']].map(([k, t]) => `<label>${t}${inp(k, t)}</label>`).join('')}</div></details>
+    <details data-d="face"${opened.has('face') ? ' open' : ''}><summary><span class="facel">${b.silhouette ? `<img src="../silhouettes/${esc(b.silhouette)}.webp" alt=""${b.silhouetteFlipped ? ' class="turn"' : ''}>` : ''}Silhouette</span></summary>
+      <div class="pick pad"><button data-face="" aria-pressed="${!b.silhouette}">None</button><button data-turn aria-pressed="${!!b.silhouetteFlipped}">Face the other way</button></div>
+      ${opened.has('face') ? Object.entries(FACES).map(([k, l]) => `<h4>${{woman: 'Women', man: 'Men', child: 'Children'}[k]}</h4><div class="faces">${l.map((n, i) => `<button id="face-${n}" data-face="bache-${n}" aria-pressed="${b.silhouette === 'bache-' + n}" aria-label="${{woman: 'Woman', man: 'Man', child: 'Child'}[k]} ${i + 1}"><img src="../silhouettes/bache-${n}.webp" alt="" loading="lazy"${b.silhouetteFlipped ? ' class="turn"' : ''}></button>`).join('')}</div>`).join('') : ''}</details></div>
+    <section><label class="nm">Notes<textarea id="f-notes" data-k="notes" rows="8">${esc(b.notes)}</textarea></label><p class="soft">Notes are printed on the PDF. Their Flaws are a good place to start.</p></section>
+    <section><p>Adding them to a family tree puts them on your site. They start hidden from every player, and their stats and notes go into your GM notes. The PDF is fillable, so you can still change it later.</p><div class="pick"><button id="tree" class="fill">Add to a family tree</button><button id="pdf2">Save PDF sheet</button></div></section>`;
   }
 };
+const human = () => `<div class="human"><h3>Human bonus</h3><div class="pick">${[['attr', '+1 step to an attribute'], ['skill', '4 skill points'], ['asset', 'A free Asset at 2']].map(([k, t]) => `<button id="h-${k}" data-human="${k}" aria-pressed="${b.human.pick === k}">${t}</button>`).join('')}</div>${b.human.pick === 'attr' ? `<label>Attribute<select id="f-human.attr" data-k="human.attr" data-re>${ATTR.map(a => opt(a, b.human.attr, ATTRNAME[a])).join('')}</select></label>` : ''}</div>`;
+/* Two or three races side by side, as this NPC. The best in each row has a black box and a tick, so it never depends on color alone. */
+function compare() {
+  const W = cmp.map(r => what(c => { c.race = r; })), low = {Cost: 1}, rows = [['Cost', r => RACES[r].slot, r => many(RACES[r].slot, 'build point')], ...ATTR.map(a => [ATTRNAME[a], (r, i) => W[i].attr[a].val, (r, i) => die(W[i].attr[a].val)]), ['Health', (r, i) => W[i].health, (r, i) => W[i].health], ['Movement', (r, i) => W[i].move, (r, i) => W[i].move + ' m']];
+  return `<section><div class="hd2"><h3>Side by side</h3><button data-cmpback>Back to all races</button></div><div class="scroll"><table class="cp"><thead><tr><th></th>${cmp.map(r => `<th scope="col">${r}</th>`).join('')}</tr></thead><tbody>${rows.map(([t, v, s]) => { const n = cmp.map(v), top = low[t] ? Math.min(...n) : Math.max(...n), same = n.every(x => x === n[0]); return `<tr><th scope="row">${t}</th>${cmp.map((r, i) => { const best = !same && n[i] === top; return `<td${best ? ' class="b"' : ''}>${best ? '<span class="tk" aria-label="Best">✓</span> ' : ''}${s(r, i)}</td>`; }).join('')}</tr>`; }).join('')}
+    <tr><th scope="row">Skills</th>${cmp.map(r => `<td>${Object.entries(RACES[r].s).map(([k, n]) => `${k} ${n > 0 ? '+' : '−'}${Math.abs(n)}`).join(', ')}</td>`).join('')}</tr><tr><th scope="row">Also</th>${cmp.map(r => `<td>${esc([RACEWORDS[r][2], RACEWORDS[r][3]].filter(Boolean).join(' '))}</td>`).join('')}</tr>
+    <tr><th></th>${cmp.map(r => `<td><button class="fill" data-race="${r}"${b.race === r ? ' aria-pressed="true"' : ''}>${b.race === r ? 'Chosen' : 'Choose'}</button></td>`).join('')}</tr></tbody></table></div><p class="soft">A black box with a tick marks the best in each row. The dice are this NPC’s, with the race added.</p></section>`;
+}
+/* One Asset or Flaw, with its ratings side by side and what each would do to the points. */
+function quality(k, d) {
+  const t = QUALWORDS[d[0]], i = b[k].findIndex(x => x.n === d[0]), mine = b[k][i], clash = d[0] === 'Bland' && b.flaws.some(x => x.n === 'Memorable') ? 'Not with Memorable' : d[0] === 'Memorable' && b.assets.some(x => x.n === 'Bland') ? 'Not with Bland' : '';
+  const effect = r => { const z = what(c => { const at = c[k].find(x => x.n === d[0]); at ? at.r = r : c[k].push({n: d[0], r}); }), s = z.have - w.have, a = (POOL.attr[z.S.attr] + Math.min(0, z.net)) - (POOL.attr[w.S.attr] + Math.min(0, w.net)), p = [s && many(Math.abs(s), 'spare Flaw point'), a && many(Math.abs(a), 'attribute point')].filter(Boolean).join(' and ');
+    return Math.abs(z.net) > 6 ? `<span class="bad">Your Assets and Flaws would differ by ${Math.abs(z.net)}. The limit is 6.</span>` : !p ? k === 'assets' ? 'Costs nothing extra.' : 'It goes towards your Assets.' : s > 0 || a > 0 ? `Gives back ${p}.` : `Uses ${p}.`; };
+  const add = r => mine ? mine.r === r ? `<button data-rm="${k}.${i}">Remove</button>` : `<button id="a-${r}" data-rate="${k}.${i}.${r}">Change to ${r}</button>` : `<button id="a-${r}" class="fill" data-addq="${k}|${esc(d[0])}|${r}">Add${d[1].length > 1 ? ' at ' + r : ' ' + esc(d[0])}</button>`;
+  const right = mine ? `<b class="tick">Chosen at ${esc(mine.r)}</b>` : clash || (d[1].length > 1 ? d[1].slice(0, -1).join(', ') + ' or ' + d[1].at(-1) : d[1][0]);
+  return entry(k + ':' + d[0], esc(d[0]), esc(t[1]), `<span class="soft gr">${right}</span>`, () => `<p>${tell(t[2])} ${pg(d[2])}</p><p>${lbl('When it comes up.')} ${esc(t[3])}</p>${t[4] ? `<div class="two rates">${d[1].map(r => `<div><h4>At ${r}${mine?.r === r ? ', chosen' : ''}</h4><p>${esc(t[4][r])}</p>${mine?.r === r ? '' : `<p class="soft">${effect(r)}</p>`}${add(r)}</div>`).join('')}</div>` : `${mine ? '' : `<p>${lbl('What it ' + (k === 'assets' ? 'costs' : 'gives') + '.')} ${effect(d[1][0])}</p>`}<div class="pick">${add(d[1][0])}</div>`}${mine && !d[4] && !d[5] ? `<label>Note${inp(`${k}.${i}.note`, 'Note, for ' + d[0], 'Anything to remember about it')}</label>` : ''}`);
+}
+function spells() {
+  const by = {}; for (const [n, c, f] of SPELLS) ((by[CLASS[c]] ||= {})[c] ||= []).push([n, f]);
+  const has = (s, n) => b.spells.some(x => x.n === n && CLASS[x.c] === s);
+  return `<section id="spells">${hd('Spells', left('spell', 'spell points', w.spUsed, w.spHave))}<p class="soft">A spell costs its ${wd('force', 'force')}.${w.E.spell ? ` ${w.E.spell} of the ${w.spHave} points came from spare Flaw points.` : ''} What each one does starts on p. 106.</p>
+      ${b.spells.length ? `<div class="mine"><b>Known</b>${b.spells.map((x, i) => `<span>${esc(x.n)} ${w.price(x)}<button class="xs" data-rm="spells.${i}" aria-label="Remove ${esc(x.n)}">×</button></span>`).join('')}</div>` : ''}
+      <input id="spq" type="search" placeholder="Find a spell" aria-label="Find a spell" value="${esc(spq)}">
+      <div>${SCHOOLS.filter(s => w.mast[s] || b.spells.some(x => CLASS[x.c] === s)).map(s => {
+        const cap = LEVELS[w.mast[s]][2], n = b.spells.filter(x => (x.s || CLASS[x.c]) === s).length, hit = l => l.filter(([t]) => t.toLowerCase().includes(spq.toLowerCase()));
+        const inner = Object.entries(by[s]).map(([c, l]) => { const r = hit(l); return r.length ? `<h4>${c}</h4><div class="sp">${r.map(([t, f]) => { const on = has(s, t), p = w.price({n: t, c, f}), no = !on && f > cap; return `<label class="chk${no ? ' off' : ''}"><input type="checkbox" id="sp-${esc(c + t)}" data-spell="${esc(c + '|' + t + '|' + f)}"${on ? ' checked' : ''}${no ? ' disabled' : ''}>${esc(t)}<i>${+p}</i></label>`; }).join('')}</div>` : ''; }).join('');
+        return `<details data-d="${s}"${opened.has(s) || spq ? ' open' : ''}><summary><span>${s}</span><span class="soft">${n} known</span></summary>${inner || '<p class="soft">No spell here matches.</p>'}</details>`;
+      }).join('') || '<p class="soft">Give at least one school a level to see its spells.</p>'}</div>
+      <form id="ownsp" class="cols"><input id="os-n" placeholder="Your own spell" aria-label="Your own spell"><select id="os-s" aria-label="School">${SCHOOLS.map(s => opt(s, '')).join('')}</select><select id="os-f" aria-label="Force">${[1, 2, 3, 4, 5, 6].map(n => opt(n, 1, 'Force ' + n)).join('')}</select><button>Add spell</button></form></section>`;
+}
 const goods = [...WEAPONS.map(x => [x[0], x[5]]), ...ARMOR.map(x => [x[0], x[6]]), ...GEAR].map(([n, c]) => `<option value="${esc(n)}">${sc(c)}</option>`).join('');
+const moneyText = () => w.left < 0 ? sc(-w.left) + ' over' : sc(w.left) + ' of ' + sc(w.cash) + ' left';
+const moneyRule = () => w.left < 0 ? '' : w.left > w.cash * .1 ? `${lbl('Keep spending.')} ${sc(w.left - w.cash * .1)} more has to go before the rest can be kept as cash.` : `${lbl('Enough is spent.')} ${sc(w.left)} is left, and up to ${sc(w.cash * .1)} can be kept as cash.`;
+function gear() {
+  const kind = g => g.k === 'w' ? [['d', 'Damage'], ['p', 'AP'], ['g', 'Range'], ['t', 'Special']] : g.k === 'a' ? [['d', 'Roll'], ['x', 'Dex'], ['s', 'Skill'], ['e', 'Drain'], ['o', 'Conceal']] : [];
+  return `<section id="gear">${hd('Gear', ct('money', moneyText(), w.left < 0))}<div class="card"><p><span id="mrule">${moneyRule()}</span> No single item can cost over ${sc(w.third)}. ${pg(27)}</p></div>
+    <form id="addg" class="add"><input id="gq" list="goods" placeholder="Weapon, armor or item" aria-label="Weapon, armor or item" autocomplete="off"><button>Add</button></form><datalist id="goods">${goods}</datalist>
+    <div>${b.gear.map((g, i) => `<div class="row ge">${inp(`gear.${i}.n`, 'Item', 'Item')}${inp(`gear.${i}.q`, 'Number of ' + g.n, '1', 'data-n inputmode="numeric"')}${inp(`gear.${i}.c`, 'Price each of ' + g.n, 'Price', 'data-n inputmode="decimal"')}<button class="x" data-rm="gear.${i}" aria-label="Remove ${esc(g.n)}">×</button>${g.k ? `<div class="more">${kind(g).map(([k, t]) => `<label>${t}${inp(`gear.${i}.${k}`, t + ' of ' + g.n)}</label>`).join('')}</div>` : ''}</div>`).join('')}</div>
+    <p class="soft">The three boxes are name, number and price each in schillings. For a modified weapon or magitech cloth, change the price and stats by hand. ${pg('163 to 175')}</p></section>`;
+}
+function primerPage() {
+  return `<div class="lead"><h2>How a character works</h2><button data-primer>Close</button></div><div id="body"><div class="t2">${PRIMER.map(([h, t, p]) => `<div class="card"><h3>${h}</h3><p>${t} ${pg(p)}</p></div>`).join('')}</div>
+    <div class="card"><h3>One example</h3><table class="w"><tr><td>Race: Orc, 4 build points<td>Strength goes up 2 steps, free</tr><tr><td>Attributes slot 3<td>56 points to buy eight dice</tr><tr><td>Strength d8<td>Costs 8 points</tr><tr><td>With the Orc’s 2 steps<td>Strength is now d12</tr></table></div>
+    <div class="pick"><button class="fill" data-primer>Start with Slots</button></div></div>`;
+}
 
 /* ---- painting ---- */
 function paint(top) {
-  const keep = document.activeElement?.id, el = $('step'), y = el.scrollTop, y2 = scrollY, i = STEPS.findIndex(s => s[0] === step), S = STEPS[i];
-  el.innerHTML = `<div class="lead"><h2>${S[1]}</h2><span>${step === 'attr' ? left('points', w.aUsed, w.aHave) + ' ' : ''}${pg(S[2])}</span></div><div id="body">${VIEW[step]()}</div><div class="next">${i ? `<button data-go="${STEPS[i - 1][0]}">Back to ${STEPS[i - 1][1].toLowerCase()}</button>` : '<span></span>'}${STEPS[i + 1] ? `<button class="fill" data-go="${STEPS[i + 1][0]}">Next, ${STEPS[i + 1][1].toLowerCase()}</button>` : ''}</div>`;
-  if (top) el.scrollTop = 0; else { el.scrollTop = y; if (scrollY !== y2) scrollTo(0, y2); }
-  if (keep && !top && $(keep) && document.activeElement?.id !== keep) {
-    let f = $(keep); if (f.disabled) f = f.parentElement.querySelector('button:not(:disabled)') || f;
+  const held = document.activeElement?.id, el = $('step'), y = scrollY, i = STEPS.findIndex(s => s[0] === step), S = STEPS[i], guide = pref('guide') !== 'off';
+  el.innerHTML = primer ? primerPage() : `<div class="lead"><h2>${S[1]}</h2><span><button class="link" data-guide>${guide ? 'Hide the guide' : 'Show the guide'}</button>${step === 'slots' && b.ui.seen.length ? '<button class="link" data-primer>Primer</button>' : ''}${pg(S[2])}</span></div><div id="body">${guide ? `<div class="guide">${['What it is.', 'Why it matters.', 'Do this now.'].map((t, n) => `<p>${lbl(t)} ${GUIDE[step][n]}</p>`).join('')}</div>` : ''}${fixes(step)}${VIEW[step]()}</div><div class="next">${i ? `<button data-go="${STEPS[i - 1][0]}">Back to ${STEPS[i - 1][1]}</button>` : '<span></span>'}${STEPS[i + 1] ? `<button class="fill" data-go="${STEPS[i + 1][0]}">Next, ${STEPS[i + 1][1]}</button>` : ''}</div>`;
+  if (!top && scrollY !== y) scrollTo(0, y);
+  if (held && !top && $(held) && document.activeElement?.id !== held) {
+    let f = $(held); if (f.disabled) f = f.parentElement.querySelector('button:not(:disabled)') || f;
     f.focus({preventScroll: true});
   }
   side();
 }
 function side() {
-  const rules = w.issues.filter(x => x.kind === 'rule'), tips = w.issues.filter(x => x.kind !== 'rule');
   const cur = document.activeElement?.closest?.('#steps') ? document.activeElement.dataset.go : '';
-  $('steps').innerHTML = STEPS.map(([k, t]) => { const n = rules.filter(x => x.step === k).length; return `<button data-go="${k}"${k === step ? ' aria-current="step"' : ''}>${t}${n ? `<i>${n} to fix</i>` : ''}</button>`; }).join('');
+  $('steps').innerHTML = STEPS.map(([k, t]) => { const [c, m, say] = mark(k); return `<button data-go="${k}"${k === step ? ' aria-current="step"' : ''}${c ? ` class="${c}" aria-label="${t}, ${say}"` : ''}>${t}${c ? `<i>${m}</i>` : ''}</button>`; }).join('');
   if (cur) $('steps').querySelector(`[data-go="${cur}"]`)?.focus();
-  const sk = SKILLS.flatMap(s => s[1]).filter(s => w.skills[s].val).sort((x, y) => w.skills[y].val - w.skills[x].val);
-  $('sum').innerHTML = `<div><h2>${esc(b.name || 'No name yet')}</h2><p class="soft">${[b.title, b.race, homeText(b)].filter(Boolean).map(esc).join(', ')}</p></div>
-    <div class="eight">${ATTR.map(a => `<div><small>${a}</small><b>${die(w.attr[a].val)}</b></div>`).join('')}</div>
-    <dl><dt>Health</dt><dd>${w.health}</dd><dt>Movement</dt><dd>${w.race ? w.move + ' m' : ''}</dd><dt>Initiative</dt><dd>${w.init}</dd><dt>Cash</dt><dd>${sc(Math.max(0, w.left))}</dd></dl>
-    ${sk.length ? `<div><h3>Skills</h3><p>${sk.map(s => `${s} ${die(w.skills[s].val)}${s === w.top && w.branches.length ? ` (${w.branches.map(x => esc(x.n) + ' ' + die(x.val)).join(', ')})` : ''}`).join(', ')}</p></div>` : ''}
-    ${b.assets.length + b.flaws.length ? `<div><h3>Qualities</h3><p>${[...b.assets, ...b.flaws].map(x => `${esc(x.n)} ${esc(x.r)}`).join(', ')}</p></div>` : ''}
-    <div><h3>${rules.length ? 'To fix' : 'Within the rules'}</h3><ul class="todo">${[...rules, ...tips].map(x => `<li><button class="${x.kind}" data-go="${x.step}">${esc(x.text)} ${x.page ? pg(x.page) : ''}</button></li>`).join('')}</ul>${rules.length ? '<p class="soft">You can save the sheet anyway. It is your game.</p>' : ''}</div>`;
+  $('nm').textContent = b.name.trim() || 'No name yet';
+  $('face').hidden = !b.silhouette; if (b.silhouette) { const u = `../silhouettes/${encodeURIComponent(b.silhouette)}.webp`; if ($('face').getAttribute('src') !== u) $('face').src = u; $('face').className = b.silhouetteFlipped ? 'turn' : ''; }
+  $('note').hidden = !note; if (note) $('note').innerHTML = `<span>${lbl(TAB[note.step] + '.')} ${note.html}</span><button data-go="${note.step}">Go back to ${TAB[note.step]}</button><button data-later>Leave it for now</button>`;
+  $('sel').setAttribute('aria-pressed', drawer); $('drawer').hidden = !drawer; document.body.classList.toggle('drawn', drawer); if (drawer) { const y = $('drawer').scrollTop; $('drawer').innerHTML = selections(); $('drawer').scrollTop = y; }
+}
+/* Only what has been filled in, grouped by tab. Tapping a line goes to it. */
+function selections() {
+  const sk = SKILLS.flatMap(s => s[1]).filter(s => w.skills[s].base).sort((x, y) => w.skills[y].val - w.skills[x].val), was = blank(), group = (s, l) => l.length ? `<div><h3>${TAB[s]}</h3>${l.map(([t, v, el]) => `<button class="ln" data-to="${esc(s + '|' + (el || ''))}"><span>${esc(t)}</span><span>${esc(v)}</span></button>`).join('')}</div>` : '';
+  const bought = ATTR.some(a => b.attr[a] !== was.attr[a]), began = b.race || b.ui.seen.includes('slots') || JSON.stringify(b.slots) !== JSON.stringify(was.slots);
+  const h = group('slots', [...(b.name.trim() ? [['Name', b.name, 'f-name']] : []), ...(began ? [['Build points', b.bp, 'f-bp'], ...[['attr', 'Attributes'], ['skill', 'Skills'], ['res', 'Resources'], ['magic', 'Magic']].map(([k, t]) => [t, `${w.S[k]}${k === 'magic' ? ', ' + MAGIC[w.S.magic] : ''}`, `s-${k}-${w.S[k]}`])] : [])]) +
+    group('race', b.race ? [[b.race, many(w.S.race, 'point'), 'e-race:' + b.race]] : []) + group('qual', [...b.assets.map(x => [x.n + (x.pick || x.note ? `, ${ATTRNAME[x.pick] || x.pick || x.note}` : ''), x.r, 'e-assets:' + x.n]), ...b.flaws.map(x => [x.n + (x.pick || x.note ? `, ${ATTRNAME[x.pick] || x.pick || x.note}` : ''), x.r, 'e-flaws:' + x.n])]) +
+    group('attr', bought || b.ui.seen.includes('attr') ? [...ATTR.map(a => [ATTRNAME[a], die(w.attr[a].val), 'e-attr:' + a]), ['Health', w.health], ['Initiative', w.init], ...(w.race ? [['Movement', w.move + ' m']] : [])] : []) +
+    group('magic', [...SCHOOLS.filter(s => w.mast[s]).map(s => [s, LEVELS[w.mast[s]][0], 'e-school:' + s]), ...b.spells.map(x => [x.n, w.price(x), 'spells'])]) +
+    group('skill', [...sk.map(s => [s, die(w.skills[s].val), 'e-skill:' + s]), ...w.branches.map(x => [x.n, die(x.val), 'apt']), ...b.know.filter(k => k.n).map(k => [k.n, die(+k.r), `f-know.${b.know.indexOf(k)}.n`]), ...b.langs.filter(l => l.n).map(l => [l.n + (l.lit ? ', reads and writes' : ''), die(+l.r), `f-langs.${b.langs.indexOf(l)}.n`])]) +
+    group('res', [...(b.life ? [['Lifestyle', b.life, 'l-' + b.life]] : []), ...b.gear.map((g, i) => [g.n || 'No name yet', (g.q > 1 ? g.q + ' at ' : '') + sc(num(g.c)), `f-gear.${i}.n`]), ...b.contacts.map((c, i) => [c.n || 'Contact ' + (i + 1), [c.i, c.l, c.a].join(', '), `f-contacts.${i}.n`]), ...(b.life || b.gear.length || b.contacts.length ? [['Cash', w.left < 0 ? sc(-w.left) + ' over' : sc(w.left), 'gear']] : [])]) +
+    group('done', [['House', b.house && houseName(houseOf(b.house) || {name: b.house}), 'f-house'], ['Nationality', b.house ? '' : b.nation, 'f-nation'], ['Title', b.title, 'f-title'], ...['age', 'gender', 'height', 'weight', 'eyes', 'hair', 'religion'].map(k => [k[0].toUpperCase() + k.slice(1), b[k], 'f-' + k]), ['Notes', b.notes && 'written', 'f-notes']].filter(x => x[1]));
+  return `<div class="hd2"><h2>Selections So Far</h2><button data-sel>Close</button></div>${h || '<p class="soft">Nothing yet. What you choose will collect here.</p>'}`;
+}
+/* The meaning of a game word, beside the word. */
+function tip(t) {
+  const el = $('tip'); if (!t || el.dataset.for === t.dataset.wd && !el.hidden) { el.hidden = true; return; }
+  const [n, s, p] = WORDS[t.dataset.wd], r = t.getBoundingClientRect(); el.dataset.for = t.dataset.wd; el.innerHTML = `${lbl(n + '.')} ${s} ${pg(p)}`; el.hidden = false;
+  el.style.left = Math.max(12, Math.min(r.left + scrollX, innerWidth - el.offsetWidth - 12)) + 'px'; el.style.top = r.bottom + scrollY + 6 + 'px';
 }
 const redo = () => { change(); paint(); };
 
 /* ---- editing ---- */
-$('name').oninput = e => { b.name = e.target.value; change(); side(); };
 document.addEventListener('input', e => {
   const t = e.target; if (!b) return;
-  if (t.id === 'spq') { spq = t.value; const p = t.selectionStart; paint(); $('spq').setSelectionRange(p, p); return; }
+  if (t.id === 'spq' || t.id === 'qq') { t.id === 'qq' ? qq = t.value : spq = t.value; const p = t.selectionStart, i = t.id; paint(); $(i).setSelectionRange(p, p); return; }
   const k = t.dataset?.k; if (!k || t.type === 'checkbox' || t.tagName === 'SELECT') return;
-  put(k, 'n' in t.dataset ? num(t.value.replace(/,/g, '')) : t.value); change(); side();
-  const l = step === 'res' && $('step').querySelector('#body>section:nth-of-type(2) .left'); // the running total beside the prices
-  if (l) { l.textContent = w.left < 0 ? sc(-w.left) + ' over' : sc(w.left) + ' left of ' + sc(w.cash); l.classList.toggle('bad', w.left < 0); }
+  put(k, 'n' in t.dataset ? num(t.value.replace(/,/g, '')) : t.value); change(k); side();
+  const l = step === 'res' && $('ct-money'); // the running total beside the prices
+  if (l) { l.firstChild.textContent = moneyText() + ' '; l.classList.toggle('bad', w.left < 0); $('mrule').innerHTML = moneyRule(); }
 });
 document.addEventListener('change', e => {
   const t = e.target; if (!b) return; const d = t.dataset;
-  if (d.addq) { if (!t.value) return; const x = (d.addq === 'assets' ? ASSETS : FLAWS).find(z => z[0] === t.value); b[d.addq].push({n: x[0], r: x[1][0]}); return redo(); }
   if (d.spell) { const [c, n, f] = d.spell.split('|'); b.spells = b.spells.filter(x => !(x.n === n && x.c === c)); if (t.checked) b.spells.push({n, c, f: +f}); return redo(); }
   if (d.branch) { b.branches = b.branches.filter(x => x !== d.branch); if (t.checked) b.branches.push(d.branch); return redo(); }
   if (d.k && 're' in d) { put(d.k, t.type === 'checkbox' ? t.checked : 'n' in d ? num(t.value) : t.value); redo(); }
 });
 document.addEventListener('toggle', e => { const d = e.target.dataset?.d; if (!d || spq) return; const had = opened.has(d); e.target.open ? opened.add(d) : opened.delete(d); if (d === 'face' && e.target.open && !had) paint(); }, true);
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !b) return; if (!$('tip').hidden) return tip(); if (box) { const k = box; box = ''; paint(); return $('ct-' + k)?.focus(); } if (drawer) { drawer = false; side(); $('sel').focus(); } });
 document.addEventListener('click', e => {
-  const t = e.target.closest('button'); if (!t || !b) return; const d = t.dataset;
-  if (d.go) { const away = d.go !== step; step = d.go; spq = ''; paint(away); if (away) { if (innerWidth <= 1150) scrollTo(0, Math.min(scrollY, $('steps').offsetTop)); $('steps').querySelector('[aria-current]')?.scrollIntoView({block: 'nearest', inline: 'center'}); } return; }
+  const t = e.target.closest('button'); if (!b) return;
+  if (t?.dataset.wd) return tip(t); if (!e.target.closest('#tip')) tip();
+  if (box && !e.target.closest('.pop') && !t?.dataset.ct) { box = ''; if (!t) return paint(); $('pop')?.remove(); }
+  if (!t) return; const d = t.dataset;
+  if (t.id === 'nm') return go('slots', 'f-name');
+  if (t.id === 'sel' || 'sel' in d) { drawer = !drawer; side(); if (!drawer) $('sel').focus(); return; }
+  if (d.go) return go(d.go);
+  if (d.to) { const [s, el] = d.to.split('|'); if (drawer && innerWidth <= 1000) drawer = false; if (/^f-(age|gender|height|weight|eyes|hair|religion)$/.test(el)) opened.add('looks'); return go(s, el); }
+  if ('later' in d) { note = null; return side(); }
+  if (d.ct) { box = box === d.ct ? '' : d.ct; paint(); const r = $('pop')?.getBoundingClientRect(); if (r && r.bottom > innerHeight) scrollBy(0, Math.min(r.bottom - innerHeight + 16, Math.max(0, r.top - 200))); return; }
+  if ('primer' in d) { primer = !primer; paint(true); return scrollTo(0, 0); }
+  if ('guide' in d) { pref('guide', pref('guide') === 'off' ? 'on' : 'off'); return paint(); }
+  if (d.open) { const was = t.getBoundingClientRect().top; item = item === d.open ? '' : d.open; paint(); const n = $('o-' + d.open)?.getBoundingClientRect().top; if (n !== undefined) scrollBy(0, n - was); return; }
+  if (d.ask) { const [k, v] = d.ask.split('.'); b.ui[k] = b.ui[k] === v ? '' : v; keep(); return paint(); }
+  if (d.cmp) { cmp = cmp.includes(d.cmp) ? cmp.filter(r => r !== d.cmp) : [...cmp, d.cmp].slice(0, 3); return paint(); }
+  if ('cmpgo' in d) { comparing = true; paint(); return scrollTo(0, 0); } if ('cmpback' in d) { comparing = false; return paint(); } if ('cmpoff' in d) { cmp = []; return paint(); }
+  if (d.qk) { qk = d.qk; qg = 'All'; item = ''; return paint(); } if (d.qg) { qg = d.qg; return paint(); }
+  if (d.group) { opened.add('g' + d.group); return paint(); }
   if (d.bp) { b.bp = +d.bp; return redo(); }
   if (d.slot) { const [k, n] = d.slot.split('.'); b.slots[k] = +n; return redo(); }
   if (d.race) { b.race = d.race; return redo(); }
   if (d.human) { b.human.pick = d.human; return redo(); }
+  if (d.addq) { const [k, n, r] = d.addq.split('|'); b[k].push({n, r: +r}); redo(); return toast(`${n} added.`); }
+  if (d.rate) { const [k, i, r] = d.rate.split('.'); b[k][i].r = +r; return redo(); }
   if ('face' in d) { b.silhouette = d.face; return redo(); }
   if ('turn' in d) { b.silhouetteFlipped = !b.silhouetteFlipped; return redo(); }
   if (d.life) { b.life = d.life; return redo(); }
   if (d.add) { b[d.add].push(d.add === 'know' ? {n: '', r: 2} : d.add === 'langs' ? {n: '', r: 2, lit: false} : {n: '', i: 1, l: 1, a: 1}); redo(); return $(`f-${d.add}.${b[d.add].length - 1}.n`)?.focus(); }
-  if (d.rm) { const [k, i] = d.rm.split('.'), [x] = b[k].splice(+i, 1), who = id; redo(); return toast(`${x.n || 'Row'} removed`, 'Undo', () => { if (id === who) { b[k].splice(+i, 0, x); redo(); } }); }
+  if (d.rm) { const [k, i] = d.rm.split('.'), [x] = b[k].splice(+i, 1); redo(); return toast(`${x.n || 'Row'} removed.`, 'Undo', undo); }
   const k = d.up || d.dn; if (k) {
     const s = d.up ? 1 : -1;
     if (k === 'bp') b.bp += s;
@@ -288,12 +498,13 @@ async function png(name, [x, y, w, h] = [], flip, fade) {
 }
 const art = async x => { const [frame, tail, face] = await Promise.all([png('crest-frame'), png('crest-frame', [160, 650, 190, 158], false, 60), ALLFACES.includes(x.silhouette) ? png(x.silhouette, [], x.silhouetteFlipped) : null]); return {frame, tail, face}; };
 async function save(t) {
-  const x = JSON.parse(JSON.stringify(b)), was = t.textContent; t.disabled = true; t.textContent = 'Making the sheet…';
+  const {ui, ...x} = JSON.parse(JSON.stringify(b)), was = t.textContent; t.disabled = true; t.textContent = 'Making the sheet…';
   try {
     const kit = await ready(), bytes = await makeSheet(x, work(x), homeText(x), kit, await art(x));
     const name = (x.name || 'NPC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim() || 'NPC';
     const a = Object.assign(document.createElement('a'), {download: name + '.pdf', href: URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}))});
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    const bad = STEPS.filter(s => rulesOf(work(x), s[0]).length).map(s => s[1]); toast(bad.length ? `Sheet saved. Still to fix: ${bad.join(', ')}.` : 'Sheet saved.');
   } catch (e) { console.error(e); toast(e.message === 'load' ? 'The sheet maker did not load. Check your connection and try again.' : 'The sheet could not be made.'); }
   t.disabled = false; t.textContent = was;
 }
@@ -307,7 +518,7 @@ async function load() {
     cast = l; if (!dirty && !unsaved.size) bar('');
     if (!loaded) { loaded = true; if (!b) state(''); }
     // Another device may have saved the open NPC since. Whoever is typing here is left alone.
-    else if (b && !dirty && cast.get(id)?.saved > (b.saved || 0) && !document.activeElement?.closest('#step')) { b = fill(cast.get(id)); w = work(b); $('name').value = b.name; paint(); }
+    else if (b && !dirty && cast.get(id)?.saved > (b.saved || 0) && !document.activeElement?.closest('#step')) { b = fill(cast.get(id)); w = work(b); fresh(); paint(); }
     paintCast();
   } catch (e) {
     trouble(e, 'Your NPCs can\'t be reached. Check your connection. This page keeps trying.');
@@ -315,7 +526,8 @@ async function load() {
   }
 }
 if (store.isGm()) { paintCast(); load(); }
-else { state(''); $('cast').innerHTML = '<h2>For the GM only</h2><p>Sign in as GM on the <a href="../" style="color:inherit">Family Trees page</a> first, then come back.</p>'; }
+else { state(''); $('cast').innerHTML = '<h2>For the GM only</h2><p>Sign in as GM on the <a href="../">Family Trees page</a> first, then come back.</p>'; }
+size(); document.fonts?.ready.then(size);
 addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (!store.isGm()) return; if (document.hidden) flush(); else if (loaded) load(); });
 }
