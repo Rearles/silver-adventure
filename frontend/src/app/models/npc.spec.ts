@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SILHOUETTES } from './silhouettes';
 import { npcDraft, statLines } from './npc';
 
 const build = {
@@ -24,10 +25,18 @@ describe('npcDraft', () => {
       house: 'Test',
       nation: 'Test Kingdom',
       home: 'House test, Elsewhere',
+      silhouette: '',
+      silhouetteFlipped: false,
     });
     expect(gmNotes.notes).toBe('Test note');
     expect(gmNotes.physicalDescription).toBe('Race: Dwarf, Age: 40');
     expect(gmNotes.stats).toContain('Health: 22');
+  });
+
+  it('carries over a portrait that the site has', () => {
+    const draft = (silhouette: string) => npcDraft({ build: { ...build, silhouette, silhouetteFlipped: true } }, nations);
+    expect(draft(SILHOUETTES[0].id)).toMatchObject({ silhouette: SILHOUETTES[0].id, silhouetteFlipped: true });
+    expect(draft('unknown')).toMatchObject({ silhouette: '', silhouetteFlipped: false });
   });
 
   it('leaves an unknown house open, and turns down anything that is not an NPC', () => {

@@ -239,8 +239,8 @@ export class PersonForm {
       this.pdfMessage.set('That PDF holds no NPC. Use one saved by your NPC creator.');
       return;
     }
-    const { name, title, house, nation, home, gmNotes } = npc;
-    this.form.patchValue({ name, title, nation, house });
+    const { name, title, house, nation, home, silhouette, silhouetteFlipped, gmNotes } = npc;
+    this.form.patchValue({ name, title, nation, house, silhouette, silhouetteFlipped });
     this.gmNotes.set(gmNotes);
     this.audience.set({ visibility: 'hidden' });
     const twin = this.treeData

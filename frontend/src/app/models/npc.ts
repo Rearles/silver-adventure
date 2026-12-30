@@ -1,5 +1,6 @@
 import type { Nation } from './nations';
 import type { GmNotes } from './person';
+import { SILHOUETTES } from './silhouettes';
 
 /** What an NPC creator PDF fills in on the form for a new person. */
 export interface NpcDraft {
@@ -10,6 +11,9 @@ export interface NpcDraft {
   nation: string;
   /** The house as the PDF names it, for telling the GM when it isn't on the site. */
   home: string;
+  /** Empty when none was picked, or when the site doesn't have it. */
+  silhouette: string;
+  silhouetteFlipped: boolean;
   /** Everything else is for the GM only. */
   gmNotes: GmNotes;
 }
@@ -191,6 +195,7 @@ export function npcDraft(data: unknown, nations: readonly Nation[]): NpcDraft | 
   ].map(([label, key]) => (text(build[key]) === '' ? '' : `${label}: ${text(build[key])}`));
   const physicalDescription = listed(looks);
   const notes = text(build['notes']);
+  const silhouette = SILHOUETTES.find(({ id }) => id === build['silhouette'])?.id ?? '';
 
   return {
     name: text(build['name']),
@@ -198,6 +203,8 @@ export function npcDraft(data: unknown, nations: readonly Nation[]): NpcDraft | 
     house: found?.house ?? '',
     nation: found?.nation ?? '',
     home,
+    silhouette,
+    silhouetteFlipped: silhouette !== '' && build['silhouetteFlipped'] === true,
     gmNotes: {
       stats: statLines(build),
       ...(physicalDescription === '' ? {} : { physicalDescription }),
