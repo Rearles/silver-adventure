@@ -1,86 +1,94 @@
-<div
+<button
+  type="button"
   class="card-body"
-  role="button"
-  tabindex="0"
-  [attr.aria-label]="'Select ' + person().name"
+  [attr.aria-pressed]="selected()"
+  [attr.aria-describedby]="ties() ? 'ties-' + person().id : null"
   (click)="onSelect()"
-  (keydown)="onKeydown($event)"
 >
-  <!-- GM affordances are omitted from the DOM entirely in Player View. -->
-  @if (gmView()) {
-    <div class="gm-controls">
-      <button
-        type="button"
-        class="icon-btn"
-        title="Edit person"
-        (click)="editPerson.emit(person().id); $event.stopPropagation()"
-      >
-        <lucide-icon [img]="PencilIcon" [size]="13" />
-      </button>
-      <button
-        type="button"
-        class="icon-btn"
-        title="GM notes"
-        (click)="openDossier.emit(person().id); $event.stopPropagation()"
-      >
-        <lucide-icon [img]="UserIcon" [size]="13" />
-      </button>
-      <button
-        type="button"
-        class="icon-btn"
-        title="Who sees this person"
-        (click)="openVisibility.emit(person().id); $event.stopPropagation()"
-      >
-        <lucide-icon [img]="isHiddenRecord() ? EyeOffIcon : EyeIcon" [size]="13" />
-      </button>
-      <!-- The lock only makes sense for someone who has parents to hide. -->
-      @if (canHideParentage()) {
-        <button
-          type="button"
-          class="icon-btn"
-          title="Who sees their parents"
-          (click)="openParentage.emit(person().id); $event.stopPropagation()"
-        >
-          <lucide-icon [img]="person().hideParentage ? LockIcon : LockOpenIcon" [size]="13" />
-        </button>
-      }
-    </div>
-  }
-
   @if (portrait(); as url) {
     <img class="portrait" [class.flipped]="person().silhouetteFlipped" [src]="url" alt="" draggable="false" />
   } @else {
     <img class="portrait no-portrait" src="art/crest-frame.webp" alt="" draggable="false" />
   }
 
-  <div class="name">{{ person().name }}</div>
+  <span class="name">{{ person().name }}</span>
   @if (person().title) {
-    <div class="title">{{ person().title }}</div>
+    <span class="title">{{ person().title }}</span>
   }
-  <div class="meta">
+  <span class="meta">
     <span class="house">{{ houseLabel(person().house) }}</span>
     @if (lifespan()) {
       <span class="years">{{ lifespan() }}</span>
     }
-  </div>
+  </span>
 
   @if (mark(); as text) {
-    <div class="mark">{{ text }}</div>
+    <span class="mark">{{ text }}</span>
   }
 
   @if (tier() === 'adjacent') {
-    <div class="note note-inlaw">related, from another house</div>
+    <span class="note note-inlaw">related, from another house</span>
   }
 
   <!-- GM-only marker: in Player View this note would itself reveal whose
        parentage is being concealed. -->
   @if (gmView() && person().hideParentage) {
-    <div class="note note-parentage" [title]="whoSeesParents()">
+    <span class="note note-parentage" [title]="whoSeesParents()">
       parents: {{ whoSeesParents() }}
-    </div>
+    </span>
   }
 
   @if (gmView() && isHiddenRecord()) {
-    <div class="note note-redacted" [title]="whoSees()">{{ whoSees() }}</div>
+    <span class="note note-redacted" [title]="whoSees()">{{ whoSees() }}</span>
   }
-</div>
+</button>
+
+<!-- What the lines on the tree show, in words. -->
+@if (ties(); as text) {
+  <p class="sr-only" [id]="'ties-' + person().id">{{ text }}</p>
+}
+
+<!-- GM affordances are omitted from the DOM entirely in Player View. -->
+@if (gmView()) {
+  <div class="gm-controls">
+    <button
+      type="button"
+      class="icon-btn"
+      title="Edit person"
+      [attr.aria-label]="'Edit ' + person().name"
+      (click)="editPerson.emit(person().id)"
+    >
+      <lucide-icon [img]="PencilIcon" [size]="13" />
+    </button>
+    <button
+      type="button"
+      class="icon-btn"
+      title="GM notes"
+      [attr.aria-label]="'GM notes for ' + person().name"
+      (click)="openDossier.emit(person().id)"
+    >
+      <lucide-icon [img]="UserIcon" [size]="13" />
+    </button>
+    <button
+      type="button"
+      class="icon-btn"
+      title="Who sees this person"
+      [attr.aria-label]="'Who sees ' + person().name"
+      (click)="openVisibility.emit(person().id)"
+    >
+      <lucide-icon [img]="isHiddenRecord() ? EyeOffIcon : EyeIcon" [size]="13" />
+    </button>
+    <!-- The lock only makes sense for someone who has parents to hide. -->
+    @if (canHideParentage()) {
+      <button
+        type="button"
+        class="icon-btn"
+        title="Who sees their parents"
+        [attr.aria-label]="'Who sees the parents of ' + person().name"
+        (click)="openParentage.emit(person().id)"
+      >
+        <lucide-icon [img]="person().hideParentage ? LockIcon : LockOpenIcon" [size]="13" />
+      </button>
+    }
+  </div>
+}

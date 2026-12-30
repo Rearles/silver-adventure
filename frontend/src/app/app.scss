@@ -1,3 +1,7 @@
+.menu-button {
+  display: none;
+}
+
 :host {
   display: flex;
   flex-direction: column;
@@ -165,28 +169,6 @@
   display: none;
 }
 
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  z-index: 20;
-}
-
-.modal-panel {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  width: min(640px, calc(100vw - 32px));
-  max-height: min(88vh, 860px);
-  background: var(--bg-raised);
-  border: 1px solid var(--border-strong);
-  overflow: hidden;
-  z-index: 21;
-}
-
 .mentions {
   gap: 12px;
   padding: 18px 20px;
@@ -200,17 +182,6 @@
   .btn {
     align-self: flex-end;
   }
-}
-
-.drawer-panel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(420px, 100vw);
-  background: var(--bg-raised);
-  border-left: 1px solid var(--border-strong);
-  z-index: 21;
 }
 
 @media (max-width: 900px) {
@@ -230,35 +201,43 @@
 }
 
 @media (max-width: 760px), (max-height: 520px) {
-  .modal-panel {
-    inset: 0;
-    width: auto;
-    max-height: none;
-    border: 0;
-    transform: none;
-  }
-
   .legend,
   .crest {
     display: none;
   }
 
-  .app-header {
-    padding: 8px 12px 4px;
-    gap: 6px;
+  /* The page scrolls as one, so nothing gets squeezed when it is enlarged. */
+  :host {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
   }
 
-  /* One line that slides, however many buttons the GM has. */
-  .header-actions {
-    align-self: stretch;
-    justify-content: safe center;
-    gap: 6px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    white-space: nowrap;
+  /* The title and the menu share a line, and the open menu goes below them. */
+  .app-header {
+    flex-flow: row wrap;
+    justify-content: space-between;
+    padding: 8px 12px;
+    gap: 8px;
+  }
 
-    > * {
-      flex: 0 0 auto;
+  .brand {
+    flex: 1 1 0;
+    text-align: left;
+  }
+
+  .menu-button {
+    display: inline-flex;
+  }
+
+  .header-actions {
+    display: none;
+    align-self: stretch;
+    order: 1;
+    justify-content: center;
+
+    &.is-open {
+      display: flex;
     }
   }
 
@@ -275,10 +254,14 @@
     padding: 6px 12px;
   }
 
-  /* The tree and the timeline take turns. Both keep their size, so the tree can still
+  /* The tree and the timeline take turns. The tree keeps its size, so it can still
      scroll to the people in an event while it is out of sight. */
   .pane-tabs {
     display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    background: var(--bg);
     border-bottom: 1px solid var(--border);
 
     button {
@@ -297,41 +280,31 @@
   }
 
   .workspace {
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    display: block;
+    position: relative;
+    flex: 1 0 max(200px, 60dvh);
   }
 
-  .tree-pane,
+  .tree-pane {
+    position: absolute;
+    inset: 0;
+  }
+
   .timeline-pane {
-    grid-area: 1 / 1;
     border: 0;
   }
 
   .is-away {
     visibility: hidden;
   }
-}
 
-/* A phone on its side: the title shares a line with the buttons. */
-@media (max-height: 520px) {
-  .app-header {
-    flex-direction: row;
-    align-items: center;
+  .tree-pane.is-away {
+    bottom: auto;
+    height: 70dvh;
   }
 
-  .brand {
-    flex: 0 0 auto;
-    order: -2;
-  }
-
-  .realm {
-    display: none;
-  }
-
-  .header-actions {
-    flex: 1;
-    min-width: 0;
-    align-self: center;
-    justify-content: flex-start;
+  .timeline-pane.is-away {
+    height: 0;
+    overflow: hidden;
   }
 }

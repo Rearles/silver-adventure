@@ -10,13 +10,14 @@ import type { FilteredPerson, FilterTier } from './projection';
 
 /** Wide enough for a silhouette with a two-line name beneath it. */
 export const CARD_WIDTH = 160;
-/** Portrait, name, title and house. A longer card runs on into the row gap. */
+/** Portrait, name, title and house. A card with more to say is taller, and so is its row. */
 export const CARD_HEIGHT = 215;
 /** Gap between two spouses inside one marriage cluster. */
 export const SPOUSE_GAP = 28;
 /** Gap between neighbouring clusters in the same generation. */
 export const UNIT_GAP = 44;
 export const ROW_HEIGHT = 290;
+const ROW_GAP = ROW_HEIGHT - CARD_HEIGHT;
 export const PADDING = 40;
 
 export interface TreeNode<T extends PersonLike> {
@@ -121,6 +122,8 @@ function compareForDisplay<T extends PersonLike>(
  */
 export function layoutTree<T extends PersonLike>(
   filtered: readonly FilteredPerson<T>[],
+  /** Measured heights of the cards, where known. */
+  heights: ReadonlyMap<string, number> = new Map(),
 ): TreeLayout<T> {
   if (filtered.length === 0) {
     return { nodes: [], links: [], generations: [], width: 0, height: 0 };
@@ -131,10 +134,18 @@ export function layoutTree<T extends PersonLike>(
     (a, b) => a - b,
   );
 
+  const heightOf = (id: string): number => Math.max(CARD_HEIGHT, heights.get(id) ?? 0);
   const rowY = new Map<number, number>();
-  generations.forEach((generation, index) => {
-    rowY.set(generation, PADDING + index * ROW_HEIGHT);
-  });
+  const rowBottom = new Map<number, number>();
+  let y = PADDING;
+  for (const generation of generations) {
+    const tallest = filtered
+      .filter(({ person }) => person.generation === generation)
+      .reduce((most, { person }) => Math.max(most, heightOf(person.id)), CARD_HEIGHT);
+    rowY.set(generation, y);
+    rowBottom.set(generation, y + tallest);
+    y += tallest + ROW_GAP;
+  }
 
   // Where each person's card ends up, filled in row by row.
   const placement = new Map<string, { x: number; y: number }>();
@@ -200,7 +211,7 @@ export function layoutTree<T extends PersonLike>(
       x: spot.x,
       y: spot.y,
       width: CARD_WIDTH,
-      height: CARD_HEIGHT,
+      height: heightOf(entry.person.id),
     };
   });
 
@@ -231,9 +242,8 @@ export function layoutTree<T extends PersonLike>(
     const child = entry.person;
     if (child.parentIds.length === 0) continue;
 
-    const parentSpots = child.parentIds
-      .map((parentId) => placement.get(parentId))
-      .filter((spot): spot is { x: number; y: number } => spot !== undefined);
+    const parents = child.parentIds.filter((parentId) => placement.has(parentId));
+    const parentSpots = parents.map((parentId) => placement.get(parentId)!);
     if (parentSpots.length === 0) continue;
 
     const childSpot = placement.get(child.id);
@@ -242,8 +252,9 @@ export function layoutTree<T extends PersonLike>(
     const anchorX =
       parentSpots.reduce((sum, spot) => sum + spot.x + CARD_WIDTH / 2, 0) /
       parentSpots.length;
-    const anchorY = Math.max(...parentSpots.map((spot) => spot.y)) + CARD_HEIGHT;
-    const busY = anchorY + (ROW_HEIGHT - CARD_HEIGHT) / 2;
+    const anchorY = Math.max(...parents.map((id, i) => parentSpots[i].y + heightOf(id)));
+    const busY =
+      Math.max(...parents.map((id) => rowBottom.get(byId.get(id)!.person.generation)!)) + ROW_GAP / 2;
     const childX = childSpot.x + CARD_WIDTH / 2;
 
     links.push({

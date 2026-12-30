@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, ElementRef, Injector, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -17,6 +17,8 @@ import { TreeDataService } from '../../services/tree-data.service';
 import { type Versions, tidyVersions } from '../../models/versions';
 import { PlayerVersions } from '../player-versions/player-versions';
 import { VisibilityPicker } from '../visibility-picker/visibility-picker';
+import { focusFirstInvalid } from '../first-invalid';
+import { ResultCount } from '../result-count/result-count';
 import { DatePicker, type DatePartsValue } from '../date-picker/date-picker';
 
 /** Collapses a (possibly partial) day/month/year into a single comparable number. */
@@ -51,7 +53,7 @@ function chronologyValidator(group: AbstractControl): ValidationErrors | null {
  */
 @Component({
   selector: 'app-person-form',
-  imports: [ReactiveFormsModule, DatePicker, PlayerVersions, VisibilityPicker],
+  imports: [ReactiveFormsModule, DatePicker, PlayerVersions, ResultCount, VisibilityPicker],
   templateUrl: './person-form.html',
   styleUrl: './person-form.scss',
 })
@@ -59,6 +61,8 @@ export class PersonForm {
   private readonly viewMode = inject(ViewModeService);
   private readonly treeData = inject(TreeDataService);
   private readonly formBuilder = inject(FormBuilder);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   /** `null` opens the form for a brand-new person. */
   readonly personId = input<string | null>(null);
@@ -302,6 +306,7 @@ export class PersonForm {
   onSubmit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      focusFirstInvalid(this.host, this.injector);
       return;
     }
 

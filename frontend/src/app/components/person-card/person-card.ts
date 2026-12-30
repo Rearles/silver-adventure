@@ -48,6 +48,9 @@ export class PersonCard {
   /** "new to you" or "changed", for a player who hasn't looked yet. */
   readonly mark = input<string | null>(null);
 
+  /** Their parents and spouses, as far as this viewer's tree shows them. */
+  readonly ties = input<string>('');
+
   readonly select = output<string>();
   readonly editPerson = output<string>();
   readonly openDossier = output<string>();
@@ -79,12 +82,5 @@ export class PersonCard {
 
   onSelect(): void {
     this.select.emit(this.person().id);
-  }
-
-  onKeydown(pressed: KeyboardEvent): void {
-    if (pressed.key === 'Enter' || pressed.key === ' ') {
-      pressed.preventDefault();
-      this.onSelect();
-    }
   }
 }

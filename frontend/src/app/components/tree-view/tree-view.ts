@@ -8,7 +8,9 @@ import {
   inject,
   output,
   signal,
+  untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { layoutTree } from '../../models/tree-layout';
 import { TreeDataService } from '../../services/tree-data.service';
@@ -62,7 +64,28 @@ export class TreeView {
   readonly selectedPersonId = this.viewMode.selectedPersonId;
   readonly highlightedPersonIds = this.viewMode.highlightedPersonIds;
 
-  readonly layout = computed(() => layoutTree(this.treeData.filteredPeople()));
+  /** How tall the cards turned out, since a long name or larger letters take more lines. */
+  private readonly heights = signal<ReadonlyMap<string, number>>(new Map());
+  private readonly cards = viewChildren(PersonCard, { read: ElementRef });
+
+  readonly layout = computed(() => layoutTree(this.treeData.filteredPeople(), this.heights()));
+
+  /** The lines between the cards, in words. Names only people who are on this viewer's tree. */
+  readonly ties = computed<ReadonlyMap<string, string>>(() => {
+    const shown = new Map(this.treeData.filteredPeople().map(({ person }) => [person.id, person]));
+    const listed = (ids: readonly string[], keep: (id: string) => boolean): string =>
+      ids.filter((id) => shown.has(id) && keep(id)).map((id) => shown.get(id)!.name).join(' and ');
+    return new Map(
+      [...shown.values()].map((person) => {
+        const parents = listed(person.parentIds, () => true);
+        const spouses = listed(person.spouseIds, (id) => shown.get(id)!.generation === person.generation);
+        return [
+          person.id,
+          [parents && `Child of ${parents}.`, spouses && `Married to ${spouses}.`].filter(Boolean).join(' '),
+        ];
+      }),
+    );
+  });
 
   /** Current zoom level of the tree canvas; 1 = 100%. Panning is native scroll, so it has no signal of its own. */
   private readonly _scale = signal<number>(1);
@@ -105,6 +128,21 @@ export class TreeView {
   private suppressNextSelect = false;
 
   constructor() {
+    // Watches the cards themselves, so the reader's own text settings count as well.
+    effect((onCleanup) => {
+      const cards = this.cards().map(({ nativeElement }) => nativeElement as HTMLElement);
+      if (typeof ResizeObserver === 'undefined' || cards.length === 0) return;
+      const observer = new ResizeObserver(() => {
+        const people = untracked(this.layout).nodes;
+        if (people.length !== cards.length) return;
+        const measured = new Map(people.map(({ person }, i) => [person.id, cards[i].offsetHeight]));
+        const before = untracked(this.heights);
+        if ([...measured].some(([id, height]) => before.get(id) !== height)) this.heights.set(measured);
+      });
+      for (const card of cards) observer.observe(card);
+      onCleanup(() => observer.disconnect());
+    });
+
     // Opens a tree wider than the screen zoomed out a little, and centred, once.
     let opened = false;
     effect(() => {
@@ -177,7 +215,7 @@ export class TreeView {
 
   /**
    * Starts tracking a possible drag-to-pan gesture. Left button/primary touch/pen only, and never
-   * for a pointerdown that originated on a button (the GM icon buttons on a person card) — capturing
+   * for a pointerdown on the GM icon buttons beside a person card — capturing
    * the pointer here would swallow the click that button is about to receive.
    */
   onPointerDown(event: PointerEvent): void {
@@ -188,7 +226,7 @@ export class TreeView {
       this.startPinch();
       return;
     }
-    if ((event.target as HTMLElement | null)?.closest('button')) return;
+    if ((event.target as HTMLElement | null)?.closest('.gm-controls')) return;
     const host = this.scroller()?.nativeElement;
     if (host === undefined) return;
 
@@ -235,16 +273,22 @@ export class TreeView {
     this.pointers.delete(event.pointerId);
     if (this.pinch !== null) {
       this.pinch = null;
-      this.suppressNextSelect = true;
+      this.ignoreTrailingClick();
       return;
     }
     const drag = this.dragState;
     if (drag === null || event.pointerId !== drag.pointerId) return;
 
-    if (drag.moved) this.suppressNextSelect = true;
+    if (drag.moved) this.ignoreTrailingClick();
     if (drag.moved) this.scroller()?.nativeElement.releasePointerCapture(event.pointerId);
     this.dragState = null;
     this._isDragging.set(false);
+  }
+
+  /** Only the click that ends this gesture. A key pressed later still selects. */
+  private ignoreTrailingClick(): void {
+    this.suppressNextSelect = true;
+    setTimeout(() => (this.suppressNextSelect = false), 50);
   }
 
   /** Where the two fingers are, relative to the scroller, and how far apart. */

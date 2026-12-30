@@ -4,12 +4,13 @@ import { LoreDataService } from '../../services/lore-data.service';
 import { TimelineDataService } from '../../services/timeline-data.service';
 import { TreeDataService } from '../../services/tree-data.service';
 import { VisibilityDialogService } from '../../services/visibility-dialog.service';
+import { Modal } from '../modal/modal';
 import { VisibilityPicker } from '../visibility-picker/visibility-picker';
 
 /** Opened by the eye and lock buttons. Changes apply straight away, like the rest of the page. */
 @Component({
   selector: 'app-visibility-dialog',
-  imports: [VisibilityPicker],
+  imports: [Modal, VisibilityPicker],
   templateUrl: './visibility-dialog.html',
   styleUrl: './visibility-dialog.scss',
 })

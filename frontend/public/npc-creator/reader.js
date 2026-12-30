@@ -6,7 +6,7 @@
   const asked = () => Math.floor(+location.hash.slice(1)) || 1;
   function show(top) {
     page = Math.max(1, Math.min(last, page)); history.replaceState(null, '', '#' + page);
-    document.title = `Rulebook, p. ${page}`; $('at').value = page; canvas.setAttribute('aria-label', `Rulebook page ${page}`);
+    document.title = `Rulebook, p. ${page}`; $('at').value = page; for (const x of [canvas, sheet]) x.setAttribute('aria-label', `Rulebook page ${page}`);
     $('less').textContent = `‹ p. ${page - 1}`; $('more').textContent = `p. ${page + 1} ›`;
     $('less').disabled = page < 2; $('more').disabled = page >= last; $('out').disabled = zoom <= .5; $('in').disabled = zoom >= 3;
     if (top) sheet.scrollTo(0, 0);

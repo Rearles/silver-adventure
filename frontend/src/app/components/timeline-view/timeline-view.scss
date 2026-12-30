@@ -67,28 +67,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  z-index: 20;
-}
-
-.modal-panel {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  width: min(640px, calc(100vw - 32px));
-  max-height: min(88vh, 860px);
-  background: var(--bg-raised);
-  border: 1px solid var(--border-strong);
-  overflow: hidden;
-  z-index: 21;
-}
-
 .event-form {
   display: flex;
   flex-direction: column;
@@ -142,10 +120,8 @@
   }
 }
 
-.add-hint {
+.hint {
   margin: 0;
-  font-size: 14px;
-  color: var(--text-faint);
 }
 
 .chips {
@@ -213,7 +189,6 @@
 .r-meta {
   font-size: 14px;
   color: var(--text-faint);
-  white-space: nowrap;
 }
 
 .spine-scroll {
@@ -254,18 +229,14 @@
 }
 
 .event-main {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 12px;
   flex: 1;
   min-width: 0;
-  text-align: left;
-  background: none;
-  border: none;
   padding: 8px 0;
-    margin-left: -5px;
-  color: inherit;
-  cursor: pointer;
+  margin-left: -5px;
 }
 
 .marker {
@@ -294,8 +265,23 @@
 }
 
 .title {
+  padding: 0;
   font-size: 16px;
+  text-align: left;
   color: var(--text);
+  background: none;
+  border: 0;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+}
+
+.desc ::ng-deep .wiki-link {
+  position: relative;
+  z-index: 1;
 }
 
 .desc {
@@ -377,17 +363,13 @@
 }
 
 @media (max-width: 760px), (max-height: 520px) {
-  .modal-panel {
-    inset: 0;
-    width: auto;
-    max-height: none;
-    border: 0;
-    transform: none;
+  /* The page scrolls as one here. */
+  .timeline {
+    height: auto;
   }
 
-  /* One scroll for the whole pane: there is no room for a scroller inside another. */
-  .timeline {
-    overflow-y: auto;
+  .era {
+    position: static;
   }
 
   .person-filter {

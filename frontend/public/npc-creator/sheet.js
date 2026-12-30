@@ -1,7 +1,7 @@
 // Draws the finished NPC as a fillable PDF in the player site's look: parchment, IM Fell type, black cut paper.
 // The layout is this page's own, not a copy of the publisher's sheet. Art and its sources: CREDITS.md in the repository
 async function makeSheet(b, w, home, fonts, art = {}) {
-  const {PDFDocument, StandardFonts, rgb, PDFHexString, PDFName, TextAlignment, LineCapStyle} = PDFLib;
+  const {PDFDocument, StandardFonts, rgb, PDFHexString, PDFName, PDFOperator, TextAlignment} = PDFLib;
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const fell = await pdf.embedFont(fonts.roman, {subset: true}), ital = await pdf.embedFont(fonts.italic, {subset: true});
@@ -20,25 +20,41 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   const pic = async u => u ? pdf.embedPng(u) : null, frame = await pic(art.frame), face = await pic(art.face), tail = await pic(art.tail);
   const fitIn = (p, im, x, y, w0, h0) => { const z = Math.min(w0 / im.width, h0 / im.height), a = im.width * z, d = im.height * z; p.drawImage(im, {x: x + (w0 - a) / 2, y: y + (h0 - d) / 2, width: a, height: d}); };
   const form = pdf.getForm();
-  let page, count = 0;
+  let page;
   const pages = [];
+  /* The outline screen readers follow: what is a heading, a table or a field, and in which order. `at` is the part being
+     written; whatever is drawn while it is empty counts as decoration and is skipped. */
+  const obj = o => pdf.context.obj(o), root = obj({Type: 'StructTreeRoot'}), marks = new Map(), owners = [];
+  const part = (S, up, more = {}) => { const K = obj([]), ref = pdf.context.register(obj({Type: 'StructElem', S, P: up.ref, K, ...more})); up.K.push(ref); return {ref, K}; };
+  const top = {ref: pdf.context.register(root), K: obj([])}, doc = part('Document', top);
+  let at = null;
+  const inside = async (S, up, fn, more) => { const was = at; at = part(S, up, more); await fn(at); at = was; };
+  const mark = (draw, to = null) => {
+    const own = marks.get(page), id = own.length;
+    page.pushOperators(to ? PDFOperator.of('BDC', ['/Span', `<</MCID ${id}>>`]) : PDFOperator.of('BMC', ['/Artifact']));
+    draw(); page.pushOperators(PDFOperator.of('EMC'));
+    if (to) { own.push(to.ref); to.K.push(obj({Type: 'MCR', Pg: page.ref, MCID: id})); }
+  };
+  const rect = o => mark(() => page.drawRectangle(o));
   const newPage = () => {
-    page = pdf.addPage([W, H]); pages.push(page);
-    page.drawRectangle({x: 0, y: 0, width: W, height: H, color: PAPER});
-    page.drawRectangle({x: 20, y: 20, width: W - 40, height: H - 40, borderWidth: 1.8, borderColor: INK});
-    page.drawRectangle({x: 24, y: 24, width: W - 48, height: H - 48, borderWidth: .5, borderColor: INK});
-    if (tail) fitIn(page, tail, W / 2 - 40, 27, 80, 36);
+    page = pdf.addPage([W, H]); pages.push(page); marks.set(page, []); page.node.set(PDFName.of('Tabs'), PDFName.of('S'));
+    rect({x: 0, y: 0, width: W, height: H, color: PAPER});
+    rect({x: 20, y: 20, width: W - 40, height: H - 40, borderWidth: 1.8, borderColor: INK});
+    rect({x: 24, y: 24, width: W - 48, height: H - 48, borderWidth: .5, borderColor: INK});
+    if (tail) mark(() => fitIn(page, tail, W / 2 - 40, 27, 80, 36));
   };
   // A printer's swelled rule: thin at the ends, thick in the middle
-  const swell = (x, y, wd, t = 2.4) => page.drawSvgPath(`M0 0Q${wd / 2} ${-t} ${wd} 0Q${wd / 2} ${t} 0 0Z`, {x, y, color: INK});
-  const text = (s, x, y, size, font = fell, color = INK) => page.drawText(s, {x, y, size, font, color});
-  const line = (x1, y1, x2, y2, t = .6, color = LINE) => page.drawLine({start: {x: x1, y: y1}, end: {x: x2, y: y2}, thickness: t, color});
+  const swell = (x, y, wd, t = 2.4) => mark(() => page.drawSvgPath(`M0 0Q${wd / 2} ${-t} ${wd} 0Q${wd / 2} ${t} 0 0Z`, {x, y, color: INK}));
+  const text = (s, x, y, size, font = fell, color = INK) => mark(() => page.drawText(s, {x, y, size, font, color}), at);
+  const line = (x1, y1, x2, y2, t = .6, color = LINE) => mark(() => page.drawLine({start: {x: x1, y: y1}, end: {x: x2, y: y2}, thickness: t, color}));
   const fits = s => { try { base.encodeText(s.replace(/\n/g, ' ')); return [...s].every(c => c === '\n' || wd8.get(c.codePointAt(0))); } catch { return false; } };
+  // The label is what a screen reader says, so each is different: "Weapons 2 Damage"
   async function field(label, val, x, y, wd, ht, o = {}) {
     val = String(val ?? '');
     let font = typed;
     if (val && !fits(val)) font = wide ||= await pdf.embedFont(fonts.roman, {subset: false});
-    const f = form.createTextField(`${label} ${++count}`);
+    const f = form.createTextField(label);
+    f.acroField.dict.set(PDFName.of('TU'), PDFHexString.fromText(label));
     let size = o.size || 10;
     if (o.lines) f.enableMultiline();
     else {
@@ -50,13 +66,14 @@ async function makeSheet(b, w, home, fonts, art = {}) {
     f.setFontSize(size);
     f.setText(val);
     f.updateAppearances(font);
+    const own = part('Form', at || doc), it = f.acroField.Kids().get(0); own.K.push(obj({Type: 'OBJR', Pg: page.ref, Obj: it})); owners.push([it, own.ref]);
   }
 
   newPage();
   // The crest frame holds the silhouette, or stands empty as it does on the player site
   const FX = 36, FY = 556, FW = 128, FH = 199, tx = FX + FW + 16, tw = W - M - tx;
-  if (frame) page.drawImage(frame, {x: FX, y: FY, width: FW, height: FH});
-  if (face) fitIn(page, face, FX + FW * .345, FY + FH * .335, FW * .275, FH * .35);
+  if (frame) mark(() => page.drawImage(frame, {x: FX, y: FY, width: FW, height: FH}));
+  if (face) mark(() => fitIn(page, face, FX + FW * .345, FY + FH * .335, FW * .275, FH * .35), part('Figure', doc, {Alt: PDFHexString.fromText('Silhouette portrait')}));
   await field('Name', b.name, tx, H - 88, tw, 38, {paper: true, size: 30});
   swell(tx, H - 91, tw);
   await field('House and nation', home, tx, H - 113, tw * .62, 18, {paper: true, size: 13}); await field('Title', b.title, tx + tw * .62, H - 113, tw * .38, 18, {paper: true, size: 13, right: true});
@@ -66,7 +83,7 @@ async function makeSheet(b, w, home, fonts, art = {}) {
     const tot = row.reduce((n, r) => n + r[2], 0); let x = tx;
     for (const [l, v, k] of row) {
       const wd = tw * k / tot, lw = ital.widthOfTextAtSize(l, 11.5) + 4, end = x + wd - (l === row[2][0] ? 0 : 10);
-      text(l, x, y + 4, 11.5, ital, SOFT); await field(l, v, x + lw, y + 1, end - x - lw, 16, {paper: true, size: 11.5}); line(x + lw, y, end, y, .5, LINE);
+      await inside('P', doc, async () => { text(l, x, y + 4, 11.5, ital, SOFT); await field(l, v, x + lw, y + 1, end - x - lw, 16, {paper: true, size: 11.5}); }); line(x + lw, y, end, y, .5, LINE);
       x += wd;
     }
     y -= 23;
@@ -77,46 +94,56 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   const bt = boxes.reduce((n, r) => n + r[2], 0); let bx = tx;
   for (const [l, v, k] of boxes) {
     const wd = tw * k / bt;
-    page.drawRectangle({x: bx, y, width: wd, height: 40, borderWidth: .7, borderColor: LINE, color: PANEL});
-    text(l, bx + (wd - ital.widthOfTextAtSize(l, 10.5)) / 2, y + 28, 10.5, ital, SOFT);
-    await field(l, v, bx + 2, y + 3, wd - 4, 22, {size: 14, center: true});
+    rect({x: bx, y, width: wd, height: 40, borderWidth: .7, borderColor: LINE, color: PANEL});
+    await inside('P', doc, async () => {
+      text(l, bx + (wd - ital.widthOfTextAtSize(l, 10.5)) / 2, y + 28, 10.5, ital, SOFT);
+      await field(l, v, bx + 2, y + 3, wd - 4, 22, {size: 14, center: true});
+    });
     bx += wd;
   }
   // Attributes on black, like the cut paper. The dice stay dark on light, because PDF readers tint fields pale blue.
   y = FY - 62;
   const aw = (W - 2 * M) / 8;
-  page.drawRectangle({x: M, y, width: W - 2 * M, height: 54, color: INK});
-  page.drawRectangle({x: M + 2.5, y: y + 2.5, width: W - 2 * M - 5, height: 49, borderWidth: .5, borderColor: HAIR});
+  rect({x: M, y, width: W - 2 * M, height: 54, color: INK});
+  rect({x: M + 2.5, y: y + 2.5, width: W - 2 * M - 5, height: 49, borderWidth: .5, borderColor: HAIR});
   for (let i = 0; i < 8; i++) {
     const a = ATTR[i], x = M + i * aw, l = ATTRNAME[a];
-    page.drawRectangle({x: x + 5, y: y + 6, width: aw - 10, height: 28, color: PANEL});
-    text(l, x + (aw - fell.widthOfTextAtSize(l, 11)) / 2, y + 38, 11, fell, DEEP);
-    await field(a, die(w.attr[a].val), x + 5, y + 6, aw - 10, 28, {size: 20, center: true});
+    rect({x: x + 5, y: y + 6, width: aw - 10, height: 28, color: PANEL});
+    await inside('P', doc, async () => {
+      text(l, x + (aw - fell.widthOfTextAtSize(l, 11)) / 2, y + 38, 11, fell, DEEP);
+      await field(l, die(w.attr[a].val), x + 5, y + 6, aw - 10, 28, {size: 20, center: true});
+    });
   }
   y -= 23;
-  text('Special', M, y + 4, 11.5, ital, SOFT); await field('Special', w.special, M + 40, y + 1, W - 2 * M - 40, 16, {paper: true, size: 11.5}); line(M + 40, y, W - M, y, .5);
+  await inside('P', doc, async () => { text('Special', M, y + 4, 11.5, ital, SOFT); await field('Special', w.special, M + 40, y + 1, W - 2 * M - 40, 16, {paper: true, size: 11.5}); }); line(M + 40, y, W - M, y, .5);
 
   // Everything else flows down two columns and on to more pages
   let col = 0, topY = y - 8, cy = topY; const low = 66;
   const next = () => { if (col === 0) col = 1; else { newPage(); col = 0; topY = H - 36; } cy = topY; };
   const cx = () => M + col * (CW + GAP);
-  const heading = t => { text(t, cx(), cy - 17, 18); swell(cx(), cy - 23, CW, 2); cy -= 26; };
+  // Said once. Where a list goes on in the next column, the repeated title and column names are decoration.
+  const heading = (t, again) => { const was = at; at = again ? null : part('H1', doc); text(t, cx(), cy - 17, 18); at = was; swell(cx(), cy - 23, CW, 2); cy -= 26; };
   async function table(title, cols, rows, spare = 0) {
     const all = [...rows, ...Array.from({length: spare}, () => cols.map(() => ''))];
     const rh = 16, tot = cols.reduce((n, c) => n + c[1], 0);
-    const head = () => {
-      heading(title);
+    let list = doc;
+    const head = again => {
+      heading(title, again);
       let x = cx();
-      if (cols[0][0]) { for (const [l, k] of cols) { text(l, x + 3, cy - 9, 10, ital, SOFT); x += CW * k / tot; } cy -= 13; }
+      if (!cols[0][0]) return;
+      const row = again ? null : part('TR', list = part('Table', doc));
+      for (const [l, k] of cols) { at = row && part('TH', row, {A: obj({O: 'Table', Scope: 'Column'})}); text(l, x + 3, cy - 9, 10, ital, SOFT); x += CW * k / tot; }
+      at = null; cy -= 13;
     };
     if (cy - 39 - rh * Math.min(3, all.length) < low) next();
     head();
-    let odd = false;
+    let odd = false, n = 0;
     for (const r of all) {
-      if (cy - rh < low) { next(); head(); odd = false; }
-      if (odd = !odd) page.drawRectangle({x: cx(), y: cy - rh, width: CW, height: rh, color: PANEL});
+      if (cy - rh < low) { next(); head(true); odd = false; }
+      const row = list === doc ? doc : part('TR', list); n++;
+      if (odd = !odd) rect({x: cx(), y: cy - rh, width: CW, height: rh, color: PANEL});
       let x = cx();
-      for (let i = 0; i < cols.length; i++) { const wd = CW * cols[i][1] / tot; await field(title + ' ' + (cols[i][0] || i), r[i], x + 1, cy - rh + 1, wd - 2, rh - 2, {size: 11, paper: !odd}); x += wd; }
+      for (let i = 0; i < cols.length; i++) { const wd = CW * cols[i][1] / tot; await inside(row === doc ? 'P' : 'TD', row, () => field(cols[i][0] ? `${title} ${n} ${cols[i][0]}` : title, r[i], x + 1, cy - rh + 1, wd - 2, rh - 2, {size: 11, paper: !odd})); x += wd; }
       cy -= rh; line(cx(), cy, cx() + CW, cy, .4, HAIR);
     }
     cy -= 8;
@@ -129,14 +156,15 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   const wrap = (s, size, room) => { const out = ['']; for (const w of s.split(' ')) { const t = (out.at(-1) + ' ' + w).trim(); if (fell.widthOfTextAtSize(t, size) > room) out.push(w); else out[out.length - 1] = t; } return out; };
   async function qualities(title, rows) {
     if (!rows.length) return;
-    const head = () => heading(title);
+    const head = again => heading(title, again); let k = 0;
     if (cy - 70 < low) next();
     head();
     for (const [n, r, note, p] of rows) {
       const ls = wrap(note + ' ' + p, 10, CW - 6), h = 16 + ls.length * 11 + 4;
-      if (cy - h < low) { next(); head(); }
-      page.drawRectangle({x: cx(), y: cy - 16, width: CW, height: 16, color: PANEL}); await field(title, n, cx() + 1, cy - 15, CW - 32, 14, {size: 11}); await field(title + ' rating', r, cx() + CW - 30, cy - 15, 28, 14, {size: 11, center: true});
-      ls.forEach((l, i) => text(l, cx() + 3, cy - 26 - i * 11, 10, fell, SOFT));
+      if (cy - h < low) { next(); head(true); }
+      const one = title.slice(0, -1) + ' ' + ++k; at = part('P', doc);
+      rect({x: cx(), y: cy - 16, width: CW, height: 16, color: PANEL}); await field(one, n, cx() + 1, cy - 15, CW - 32, 14, {size: 11}); await field(one + ' rating', r, cx() + CW - 30, cy - 15, 28, 14, {size: 11, center: true});
+      ls.forEach((l, i) => text(l, cx() + 3, cy - 26 - i * 11, 10, fell, SOFT)); at = null;
       cy -= h; line(cx(), cy, cx() + CW, cy, .4, HAIR);
     }
     cy -= 8;
@@ -158,13 +186,19 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   // Notes take what they need, a page-width of the column at a time
   const need = Math.max(60, Math.min(600, (String(b.notes).split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 44)), 0) + 1) * 14));
   if (cy - need - 30 < low) next();
-  heading('Notes'); page.drawRectangle({x: cx(), y: cy - need, width: CW, height: need, color: PANEL});
+  heading('Notes'); rect({x: cx(), y: cy - need, width: CW, height: need, color: PANEL});
   await field('Notes', b.notes, cx() + 2, cy - need + 1, CW - 4, need - 3, {lines: true, size: 11}); line(cx(), cy - need, cx() + CW, cy - need, .4, HAIR);
 
   pages.forEach((p, i) => { page = p; const s = `${b.name || 'NPC'}, page ${i + 1} of ${pages.length}`; try { text(s, M, 33, 10, ital, SOFT); } catch { text(`Page ${i + 1} of ${pages.length}`, M, 33, 10, ital, SOFT); } });
   // Readers look here for the fonts when someone types into a field
   form.acroForm.dict.set(PDFName.of('DR'), pdf.context.obj({Font: {Fell: typed.ref, ...(wide ? {[wide.name]: wide.ref} : {})}}));
-  pdf.setTitle(b.name || 'NPC'); pdf.setCreator('NPC creator'); pdf.setProducer('NPC creator');
+  pdf.setTitle(b.name || 'NPC', {showInWindowTitleBar: true}); pdf.setLanguage('en'); pdf.setCreator('NPC creator'); pdf.setProducer('NPC creator');
+  // Ties each piece of text and each field on the pages to its place in the outline
+  const nums = [];
+  pages.forEach((p, i) => { p.node.set(PDFName.of('StructParents'), obj(i)); nums.push(i, pdf.context.register(obj(marks.get(p)))); });
+  owners.forEach(([it, ref], i) => { pdf.context.lookup(it).set(PDFName.of('StructParent'), obj(pages.length + i)); nums.push(pages.length + i, ref); });
+  root.set(PDFName.of('K'), top.K); root.set(PDFName.of('ParentTree'), pdf.context.register(obj({Nums: nums}))); root.set(PDFName.of('ParentTreeNextKey'), obj(pages.length + owners.length));
+  pdf.catalog.set(PDFName.of('StructTreeRoot'), top.ref); pdf.catalog.set(PDFName.of('MarkInfo'), obj({Marked: true}));
   // The build travels inside the file, so another page can read it back without retyping.
   const info = pdf.context.lookup(pdf.context.trailerInfo.Info);
   info.set(PDFName.of('AetherNPC'), PDFHexString.fromText(JSON.stringify({v: 1, home, build: b})));

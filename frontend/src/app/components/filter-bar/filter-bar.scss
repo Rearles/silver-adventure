@@ -47,40 +47,32 @@
   }
 }
 
-/* Each list slides sideways, so many houses still take one line. */
+.pick {
+  display: none;
+}
+
+/* The names become two drop-down lists, so many houses still take one line. */
 @media (max-width: 760px), (max-height: 520px) {
   .filter-bar {
     justify-content: flex-start;
     align-items: center;
-    gap: 0 20px;
-    padding: 0 12px 6px;
+    gap: 6px 12px;
+    padding: 8px 12px;
   }
 
   .group {
-    flex: 0 1 auto;
-    flex-wrap: nowrap;
-    min-width: 0;
-    max-width: 100%;
+    display: none;
   }
 
-  .chips {
-    flex-wrap: nowrap;
-    min-width: 0;
-    overflow-x: auto;
-    white-space: nowrap;
+  .pick {
+    display: flex;
+    flex: 1 1 120px;
+    flex-direction: column;
+    font-weight: 700;
+    color: var(--text-faint);
 
-    > * {
-      flex: none;
+    select {
+      font-weight: 400;
     }
-  }
-}
-
-@media (max-height: 520px) {
-  .filter-bar {
-    flex-wrap: nowrap;
-  }
-
-  .counts {
-    white-space: nowrap;
   }
 }
