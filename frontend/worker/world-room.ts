@@ -27,7 +27,7 @@ export class WorldRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  async announce(kind: 'people' | 'events' | 'lore'): Promise<void> {
+  async announce(kind: 'people' | 'events' | 'lore' | 'nations'): Promise<void> {
     for (const socket of this.ctx.getWebSockets()) {
       try {
         socket.send(JSON.stringify({ kind }));

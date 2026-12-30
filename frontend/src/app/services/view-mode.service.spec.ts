@@ -28,49 +28,31 @@ describe('ViewModeService filter', () => {
     expect(viewMode.filter()).toEqual({ nations: ['NationC'], houses: [] });
   });
 
-  it('jumpToHouse replaces the whole selection, clearing any selected nations', () => {
+  it('narrows the chosen nations to one house, and back again', () => {
     viewMode.jumpToNation('NationC');
     viewMode.jumpToHouse('HouseD');
+    expect(viewMode.filter()).toEqual({ nations: ['NationC'], houses: ['HouseD'] });
 
-    expect(viewMode.filter()).toEqual({ nations: [], houses: ['HouseD'] });
-  });
+    viewMode.jumpToHouse(null);
+    expect(viewMode.filter()).toEqual({ nations: ['NationC'], houses: [] });
 
-  it('jumpToNation(null) and jumpToHouse(null) both fully clear the filter', () => {
-    viewMode.jumpToNation('NationC');
-    viewMode.toggleHouse('HouseD');
+    viewMode.jumpToHouse('HouseD');
     viewMode.jumpToNation(null);
     expect(viewMode.filter()).toEqual({ nations: [], houses: [] });
+  });
 
+  it('combines nations, dropping houses that may no longer belong', () => {
     viewMode.jumpToNation('NationC');
-    viewMode.toggleHouse('HouseD');
-    viewMode.jumpToHouse(null);
-    expect(viewMode.filter()).toEqual({ nations: [], houses: [] });
-  });
-
-  it('toggleNation adds to the current selection without clearing houses — this is "combine"', () => {
     viewMode.jumpToHouse('HouseD');
-    viewMode.toggleNation('NationC');
-
-    expect(viewMode.filter()).toEqual({ nations: ['NationC'], houses: ['HouseD'] });
-  });
-
-  it('toggleNation/toggleHouse can build a multi-nation, multi-house combined selection', () => {
-    viewMode.toggleNation('NationC');
     viewMode.toggleNation('NationD');
+    expect(viewMode.filter()).toEqual({ nations: ['NationC', 'NationD'], houses: [] });
+
     viewMode.toggleHouse('HouseD');
     viewMode.toggleHouse('HouseE');
+    expect(viewMode.filter().houses).toEqual(['HouseD', 'HouseE']);
 
-    expect(viewMode.filter()).toEqual({
-      nations: ['NationC', 'NationD'],
-      houses: ['HouseD', 'HouseE'],
-    });
-  });
-
-  it('toggling an already-selected nation removes it again', () => {
     viewMode.toggleNation('NationC');
-    viewMode.toggleNation('NationC');
-
-    expect(viewMode.filter()).toEqual({ nations: [], houses: [] });
+    expect(viewMode.filter()).toEqual({ nations: ['NationD'], houses: [] });
   });
 
   it('clearFilter resets both nations and houses', () => {

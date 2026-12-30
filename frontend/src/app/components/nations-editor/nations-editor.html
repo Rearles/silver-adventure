@@ -1,0 +1,62 @@
+<header>
+  <h2>Nations and Houses</h2>
+  <button type="button" class="btn btn-sm" (click)="closed.emit()">Close</button>
+</header>
+<div class="body">
+  <p>
+    A player only sees a house or nation once they can see someone in it. An empty one is visible to
+    you alone.
+  </p>
+  @for (nation of nations(); track nation.name) {
+    <section>
+      <div class="row nation">
+        <input
+          #nationName
+          [value]="nation.name"
+          [attr.aria-label]="'Name of ' + nation.name"
+          (change)="renameNation(nation, nationName)"
+        />
+        @if (nation.houses.length === 0) {
+          <button type="button" class="btn btn-danger" (click)="removeNation(nation)">Remove</button>
+        }
+      </div>
+      @for (house of nation.houses; track house) {
+        <div class="row">
+          <input
+            #houseName
+            [value]="house"
+            [attr.aria-label]="'Name of house ' + house"
+            (change)="renameHouse(nation, house, houseName)"
+          />
+          <select
+            [value]="nation.name"
+            [attr.aria-label]="'Nation of house ' + house"
+            (change)="moveHouse(house, $any($event.target).value)"
+          >
+            @for (option of nations(); track option.name) {
+              <option [value]="option.name" [selected]="option.name === nation.name">{{ option.name }}</option>
+            }
+          </select>
+          @if (peopleIn(house) > 0) {
+            <span>{{ peopleIn(house) }} {{ peopleIn(house) === 1 ? 'person' : 'people' }}</span>
+          } @else {
+            <button type="button" class="btn btn-danger" (click)="removeHouse(house)">Remove</button>
+          }
+        </div>
+      }
+      <form class="row" (submit)="addHouse(nation, newHouse); $event.preventDefault()">
+        <input #newHouse placeholder="New house" [attr.aria-label]="'New house in ' + nation.name" autocomplete="off" />
+        <button type="submit" class="btn">Add house</button>
+      </form>
+    </section>
+  } @empty {
+    <p>There are none yet. Start with a nation.</p>
+  }
+  <form class="row" (submit)="addNation(newNation); $event.preventDefault()">
+    <input #newNation placeholder="New nation" aria-label="New nation" autocomplete="off" />
+    <button type="submit" class="btn">Add nation</button>
+  </form>
+</div>
+@if (message(); as text) {
+  <p class="message" role="status">{{ text }}</p>
+}

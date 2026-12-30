@@ -9,6 +9,10 @@ import { PersonForm } from './components/person-form/person-form';
 import { PlayerLogins } from './components/player-logins/player-logins';
 import { TimelineView } from './components/timeline-view/timeline-view';
 import { TreeView } from './components/tree-view/tree-view';
+import type { WorldNationsFile } from './models/nations';
+import type { WorldEventsFile, WorldLoreFile, WorldPeopleFile } from './models/world';
+import { NationsEditor } from './components/nations-editor/nations-editor';
+import { NationsService } from './services/nations.service';
 import { NewsList } from './components/news-list/news-list';
 import { QuickReveal } from './components/quick-reveal/quick-reveal';
 import { NewsService } from './services/news.service';
@@ -57,6 +61,7 @@ function postWorld(path: string, body: string, token: string): Promise<Response>
     LinkPreviewCard,
     LoreLibrary,
     LucideAngularModule,
+    NationsEditor,
     NewsList,
     PersonForm,
     QuickReveal,
@@ -82,6 +87,10 @@ export class App {
   private readonly news = inject(NewsService);
   private readonly visibilityDialog = inject(VisibilityDialogService);
 
+  private readonly nationsData = inject(NationsService);
+  /** Everything Save, Revert and a backup cover. */
+  private readonly datasets = [this.treeData, this.timelineData, this.loreData, this.nationsData];
+
   readonly EyeIcon = Eye;
   readonly EyeOffIcon = EyeOff;
 
@@ -93,6 +102,7 @@ export class App {
   readonly showLogins = signal<boolean>(false);
   readonly showMentions = signal<boolean>(false);
   readonly showReveal = signal<boolean>(false);
+  readonly showNations = signal<boolean>(false);
   readonly showNews = signal<boolean>(false);
   readonly newsCount = computed(() => this.news.items().length);
   /** Texts that name something hidden from the player reading them. */
@@ -114,37 +124,20 @@ export class App {
   readonly personSelected = computed(() => this.viewMode.selectedPersonId() !== null);
   readonly world = this.treeData.world;
 
-  /**
-   * The house's name when exactly one house is in focus.
-   * TODO(rework-event-dates plan, next step): with true multi-select, 2+
-   * houses selected together falls back to the unfiltered title below — how
-   * a combined selection should read is next step's call, not decided here.
-   */
+  /** The house's name when exactly one house is chosen. */
   readonly pageTitle = computed<string>(() => {
     const houses = this.viewMode.filter().houses;
-    return houses.length === 1 ? houseLabel(houses[0]) : 'Family trees';
+    return houses.length === 1 ? houseLabel(houses[0]) : 'Family Trees';
   });
 
-  /**
-   * The eyebrow names the nation in focus, or a nation-count summary when
-   * unfiltered — never the internal world/file id, which is not meant to be
-   * player- or GM-facing text. Same 2+-selected caveat as `pageTitle`.
-   */
-  readonly eyebrow = computed<string>(() => {
-    const selectedNations = this.viewMode.filter().nations;
-    if (selectedNations.length === 1) return selectedNations[0];
-
-    const nations = this.treeData.nations();
-    if (nations.length === 0) return '';
-    if (nations.length === 1) return nations[0];
-    return `${nations.length} Nations`;
-  });
+  /** The chosen nations. Nothing at all when Nation is on All. */
+  readonly eyebrow = computed<string>(() => this.viewMode.filter().nations.join(' and '));
   readonly loading = this.treeData.loading;
   readonly loadError = this.treeData.error;
   readonly hiddenPeopleCount = this.treeData.hiddenCount;
 
   readonly dirty = computed<boolean>(
-    () => this.treeData.dirty() || this.timelineData.dirty() || this.loreData.dirty(),
+    () => this.datasets.some((data) => data.dirty()),
   );
 
   readonly formTarget = signal<FormTarget | null>(null);
@@ -182,7 +175,7 @@ export class App {
       untracked(() => {
         this.closePanels();
         this.viewMode.viewAs(null);
-        for (const data of [this.treeData, this.timelineData, this.loreData]) {
+        for (const data of this.datasets) {
           data.reset();
           if (token !== null) void data.load();
         }
@@ -200,6 +193,7 @@ export class App {
     this.showLogins.set(false);
     this.showMentions.set(false);
     this.showReveal.set(false);
+    this.showNations.set(false);
     this.showNews.set(false);
     this.visibilityDialog.close();
     this.statusMessage.set(null);
@@ -216,7 +210,7 @@ export class App {
   }
 
   private loadFailed(): boolean {
-    return [this.treeData, this.timelineData, this.loreData].some((data) => data.error() !== null);
+    return this.datasets.some((data) => data.error() !== null);
   }
 
   onAddPerson(): void {
@@ -258,31 +252,31 @@ export class App {
       return;
     }
 
-    const stillLoading = [this.treeData, this.timelineData, this.loreData].some((data) => data.loading());
+    const stillLoading = this.datasets.some((data) => data.loading());
     if (stillLoading || this.loadFailed()) {
       this.statusMessage.set('Not saved: the current data has not finished loading.');
       return;
     }
 
     const world = this.treeData.world();
-    const saved = [this.treeData, this.timelineData, this.loreData].map((data) => data.serialize());
+    const saved = this.datasets.map((data) => data.serialize());
     try {
-      const [peopleRes, eventsRes, loreRes] = await Promise.all([
-        postWorld(`/api/world/${encodeURIComponent(world)}`, saved[0], token),
-        postWorld(`/api/world/${encodeURIComponent(world)}/events`, saved[1], token),
-        postWorld(`/api/world/${encodeURIComponent(world)}/lore`, saved[2], token),
-      ]);
+      const responses = await Promise.all(
+        ['', '/events', '/lore', '/nations'].map((part, i) =>
+          postWorld(`/api/world/${encodeURIComponent(world)}${part}`, saved[i], token),
+        ),
+      );
 
-      if (peopleRes.status === 401 || eventsRes.status === 401 || loreRes.status === 401) {
+      if (responses.some(({ status }) => status === 401)) {
         // Unsaved edits are kept in this browser and come back after signing in.
         this.session.clear();
         return;
       }
-      if (!peopleRes.ok || !eventsRes.ok || !loreRes.ok) {
-        throw new Error(`people ${peopleRes.status}, events ${eventsRes.status}, lore ${loreRes.status}`);
+      if (responses.some(({ ok }) => !ok)) {
+        throw new Error(responses.map(({ status }) => status).join(', '));
       }
 
-      [this.treeData, this.timelineData, this.loreData].forEach((data, i) => data.markSaved(saved[i]));
+      this.datasets.forEach((data, i) => data.markSaved(saved[i]));
       this.statusMessage.set('Saved. Players can see it now.');
     } catch (cause) {
       this.statusMessage.set(cause instanceof Error ? `Save failed: ${cause.message}` : 'Save failed.');
@@ -290,18 +284,45 @@ export class App {
   }
 
   async onRevert(): Promise<void> {
-    await this.treeData.revert();
-    await this.timelineData.revert();
-    await this.loreData.revert();
+    for (const data of this.datasets) await data.revert();
     this.statusMessage.set('Reverted to the last saved version.');
   }
 
-  /** A local snapshot, independent of the live store — disaster-recovery copy, not the save path. */
+  /** One file with everything, for safekeeping. */
   onExportBackup(): void {
-    downloadTextFile(this.treeData.fileName(), this.treeData.serialize());
-    downloadTextFile(this.timelineData.fileName(), this.timelineData.serialize());
-    downloadTextFile(this.loreData.fileName(), this.loreData.serialize());
-    this.statusMessage.set('Downloaded a local backup of the current people, events, and lore.');
+    const everything = Object.assign({}, ...this.datasets.map((data) => JSON.parse(data.serialize())));
+    downloadTextFile('family-trees-backup.json', `${JSON.stringify(everything, null, 2)}\n`);
+    this.statusMessage.set('Downloaded a backup of everything.');
+  }
+
+  /** Replaces only what the file contains, and only on this screen until the GM saves. */
+  async onImportBackup(field: HTMLInputElement): Promise<void> {
+    const file = field.files?.[0];
+    field.value = '';
+    if (file === undefined) return;
+    let backup: Partial<WorldPeopleFile & WorldEventsFile & WorldLoreFile & WorldNationsFile>;
+    try {
+      backup = JSON.parse(await file.text()) ?? {};
+    } catch {
+      backup = {};
+    }
+    const { people, events, lore, nations } = backup;
+    const isList = (list: unknown, key: string): boolean =>
+      Array.isArray(list) && list.every((item) => typeof item?.[key] === 'string');
+    const parts = [
+      { list: people, key: 'id', name: 'people', use: () => this.treeData.importAll(people!) },
+      { list: events, key: 'id', name: 'events', use: () => this.timelineData.importAll(events!) },
+      { list: lore, key: 'id', name: 'lore', use: () => this.loreData.importAll(lore!) },
+      { list: nations, key: 'name', name: 'houses', use: () => this.nationsData.set(nations!) },
+    ].filter(({ list }) => list !== undefined);
+    if (parts.length === 0 || parts.some(({ list, key }) => !isList(list, key)) || nations?.some(({ houses }) => !Array.isArray(houses))) {
+      this.statusMessage.set('That file is not a backup from this site. Nothing was changed.');
+      return;
+    }
+    this.viewMode.clearFilter();
+    for (const { use } of parts) use();
+    const names = parts.map(({ name }) => name).join(', ');
+    this.statusMessage.set(`Loaded ${names} from the file. Press Save to keep it, or Revert to go back.`);
   }
 
   onDismissStatus(): void {

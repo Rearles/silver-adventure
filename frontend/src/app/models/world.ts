@@ -20,10 +20,9 @@ export interface WorldLoreFile {
 /**
  * Which slice of the flat pool the tree and timeline are currently showing.
  *
- * Multi-select with **union** semantics: a person/event matches if their
- * nation is in `nations` *or* their house is in `houses` (empty arrays mean
- * unfiltered — see `matchesFilter` in projection.ts). This is what lets a GM
- * view "Nation NationC" and "House HouseD" together as one combined timeline.
+ * Houses belong to nations. With no house chosen, everyone in the chosen nations is
+ * shown. A chosen house narrows that to the house. Several of either can be combined, and
+ * two empty lists mean everything.
  */
 export interface WorldFilter {
   nations: string[];
@@ -39,3 +38,13 @@ export interface YearRange {
 }
 
 export const UNBOUNDED_YEARS: YearRange = { from: null, to: null };
+
+/** The one test for a filter, shared by people and events. */
+export function matchesFilter(
+  filter: WorldFilter,
+  nations: readonly string[],
+  houses: readonly string[],
+): boolean {
+  if (filter.houses.length > 0) return houses.some((house) => filter.houses.includes(house));
+  return filter.nations.length === 0 || nations.some((nation) => filter.nations.includes(nation));
+}

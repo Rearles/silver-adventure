@@ -5,6 +5,11 @@ import { fakeEnv } from '../worker/testing/fake-env';
  * Runs the real Worker code inside the page, with made-up people and an in-memory
  * store, so the site can be tried without hosting it. Everything resets on reload.
  */
+/** Filled in by build.mjs. */
+declare const NATIONS: { name: string; houses: string[] }[];
+const HOUSES = NATIONS.flatMap(({ name, houses }) => houses.map((house) => ({ house, nation: name })));
+/** The nth house, or the last one there is. */
+const inHouse = (n: number) => HOUSES[Math.min(n, HOUSES.length - 1)];
 const PASSWORD = 'test-site';
 const { env } = fakeEnv({
   GM_PASSWORD: PASSWORD,
@@ -26,8 +31,7 @@ async function fill(): Promise<void> {
   const person = (n: number, silhouette: string | undefined, more: object = {}) => ({
     id: `p${n}`,
     name: `Test person ${n}`,
-    house: 'Test',
-    nation: 'Test Kingdom',
+    ...inHouse(0),
     isAlive: true,
     parentIds: ['p1', 'p2'],
     spouseIds: [],
@@ -40,14 +44,15 @@ async function fill(): Promise<void> {
     ...more,
   });
   const couple = { parentIds: [], generation: 0 };
+  await call('/api/world/world/nations', token, { nations: NATIONS });
   await call('/api/world/world', token, {
     people: [
       person(1, 'bache-1141', { ...couple, spouseIds: ['p2'], silhouetteFlipped: true }),
-      person(2, 'bache-1762', { ...couple, spouseIds: ['p1'], silhouetteFlipped: true }),
+      person(2, 'bache-1762', { ...couple, ...inHouse(4), spouseIds: ['p1'], silhouetteFlipped: true }),
       person(3, 'bache-847', { silhouetteFlipped: true }),
       person(4, 'bache-1062', { silhouetteFlipped: true, visibility: 'hidden', visibleTo: ['winnie', 'bex', 'luna'] }),
-      person(5, undefined),
-      person(6, 'bache-1805', { visibility: 'hidden' }),
+      person(5, undefined, inHouse(1)),
+      person(6, 'bache-1805', { ...inHouse(5), visibility: 'hidden' }),
     ],
   });
   const events = (reveal: boolean) => call('/api/world/world/events', token, {

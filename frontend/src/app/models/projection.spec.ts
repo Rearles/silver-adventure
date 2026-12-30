@@ -4,11 +4,10 @@ import type { DynastyEvent } from './dynasty-event';
 import type { LoreDoc } from './lore-doc';
 import { houseLabel } from './labels';
 import { findMentions } from './mentions';
+import { nationTree } from './nations';
 import type { Person } from './person';
 import {
   applyOverlapFilter,
-  collectHouses,
-  collectNations,
   toPlayerEvents,
   toPlayerLore,
   toPlayerPeople,
@@ -348,7 +347,7 @@ describe('per-player visibility', () => {
     const [forB] = toPlayerEvents(events, pool, 'b');
     expect(forA.relatedPersonIds).toEqual(['elder', 'child']);
     expect(forB.relatedPersonIds).toEqual(['child']);
-    expect(forB.houses).toEqual(['HouseC', 'EmptyHouse']);
+    expect(forB.houses).toEqual(['HouseC']);
     expect(forB.nations).toEqual(['NationA']);
     expect(JSON.stringify(forB)).not.toMatch(/visibleTo|hidden/);
   });
@@ -461,22 +460,19 @@ describe('applyOverlapFilter', () => {
     expect(tiers.get('heir')).toBe('adjacent');
   });
 
-  it('combines nations and houses as a union — matching either is enough, not both', () => {
-    // Two people connected to nothing else, each qualifying on a different
-    // dimension: this is the exact shape the old AND-semantics could never
-    // produce as core (neither matches BOTH the selected nation and house).
-    const combined = [
-      person({ id: 'inNationC', nation: 'NationC', house: 'Unrelated' }),
-      person({ id: 'inHouseE', nation: 'Elsewhere', house: 'HouseE' }),
-      person({ id: 'outsider', nation: 'Elsewhere', house: 'Unrelated' }),
+  it('narrows chosen nations to a chosen house', () => {
+    const people = [
+      person({ id: 'a', nation: 'NationA', house: 'One' }),
+      person({ id: 'b', nation: 'NationA', house: 'Two' }),
+      person({ id: 'c', nation: 'NationB', house: 'Three' }),
     ];
+    const ids = (nations: string[], houses: string[]) =>
+      applyOverlapFilter(people, { nations, houses }).map((entry) => entry.person.id);
 
-    const filtered = applyOverlapFilter(combined, { nations: ['NationC'], houses: ['HouseE'] });
-    const tiers = new Map(filtered.map((entry) => [entry.person.id, entry.tier]));
-
-    expect(tiers.get('inNationC')).toBe('core');
-    expect(tiers.get('inHouseE')).toBe('core');
-    expect(tiers.has('outsider')).toBe(false);
+    expect(ids(['NationA'], [])).toEqual(['a', 'b']);
+    expect(ids(['NationA'], ['Two'])).toEqual(['b']);
+    expect(ids(['NationA', 'NationB'], [])).toEqual(['a', 'b', 'c']);
+    expect(ids([], ['One', 'Three'])).toEqual(['a', 'c']);
   });
 
   it('does not reach through a parent edge the player projection has removed', () => {
@@ -497,19 +493,13 @@ describe('applyOverlapFilter', () => {
   });
 });
 
-describe('collectNations / collectHouses', () => {
-  const pool = [
-    person({ id: 'a', nation: 'NationA', house: 'HouseC' }),
-    person({ id: 'b', nation: 'NationA', house: 'HouseA' }),
-    person({ id: 'c', nation: 'NationB', house: 'HouseB' }),
-  ];
-
-  it('lists distinct sorted nations', () => {
-    expect(collectNations(pool)).toEqual(['NationA', 'NationB']);
-  });
-
-  it('scopes houses to the given nation', () => {
-    expect(collectHouses(pool, 'NationA')).toEqual(['HouseA', 'HouseC']);
-    expect(collectHouses(pool, null)).toEqual(['HouseA', 'HouseB', 'HouseC']);
+describe('nationTree', () => {
+  it('lists empty houses, and adds what people belong to that is missing', () => {
+    const listed = [{ name: 'NationB', houses: ['Two', 'One'] }];
+    const people = [person({ id: 'a', nation: 'NationA', house: 'New' }), person({ id: 'b', nation: 'NationB', house: 'One' })];
+    expect(nationTree(listed, people)).toEqual([
+      { name: 'NationA', houses: ['New'] },
+      { name: 'NationB', houses: ['One', 'Two'] },
+    ]);
   });
 });

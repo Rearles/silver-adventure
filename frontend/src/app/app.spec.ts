@@ -100,6 +100,8 @@ function stubFetch(): void {
         ? worldEvents
         : url.endsWith('/lore')
           ? { lore: [] }
+          : url.endsWith('/nations')
+            ? { nations: [{ name: 'NationB', houses: ['Empty', 'Other'] }] }
           : url === '/api/players'
             ? { players: ['Ann', 'Bob'].map((name) => ({ id: name.toLowerCase(), name, hasPassword: true })) }
             : worldPeople;
@@ -119,7 +121,7 @@ async function createApp() {
 }
 
 async function settle(fixture: ComponentFixture<App>): Promise<void> {
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 5; i += 1) {
     await fixture.whenStable();
     fixture.detectChanges();
   }
@@ -149,7 +151,7 @@ describe('App', () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.querySelector('h1')?.textContent).toContain('Family trees');
+    expect(root.querySelector('h1')?.textContent).toContain('Family Trees');
     expect(root.textContent).toContain('PersonA HouseC');
   });
 
@@ -452,6 +454,78 @@ describe('App', () => {
     await settle(fixture);
     expect(root.querySelector('.mark')).toBeNull();
     expect(seen).toEqual([{ seen: ['person:p1'] }]);
+  });
+
+  it('has a subtitle only while a nation is chosen, and offers only its houses', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const viewMode = TestBed.inject(ViewModeService);
+    const houses = () => [...root.querySelectorAll('.group')[1].querySelectorAll('.chip-btn')].map((chip) => chip.textContent?.trim());
+    expect(root.querySelector('.realm')).toBeNull();
+    expect(houses()).toEqual(['All', 'House Empty', 'House HouseA', 'House HouseC', 'House Other']);
+
+    viewMode.jumpToHouse('HouseC');
+    await settle(fixture);
+    expect(root.querySelector('h1')?.textContent).toBe('House HouseC');
+    expect(root.querySelector('.realm')).toBeNull();
+
+    viewMode.jumpToNation('NationB');
+    await settle(fixture);
+    expect(root.querySelector('.realm')?.textContent).toBe('NationB');
+    expect(houses()).toEqual(['All', 'House Empty', 'House Other']);
+
+    // A player learns nothing of a nation where they know nobody.
+    viewMode.viewAs('ann');
+    await settle(fixture);
+    expect(houses()).toEqual(['All', 'House HouseA', 'House HouseC']);
+    expect(root.querySelector('app-filter-bar')?.textContent).not.toContain('NationB');
+  });
+
+  it('keeps the house in step with the nation in the person form', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.componentInstance.onAddPerson();
+    await settle(fixture);
+    const nation = root.querySelector<HTMLSelectElement>('#pf-nation')!;
+    const house = root.querySelector<HTMLSelectElement>('#pf-house')!;
+    const pick = async (select: HTMLSelectElement, value: string) => {
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      await settle(fixture);
+    };
+    await pick(nation, 'NationB');
+    expect([...house.options].map((option) => option.value)).toEqual(['', 'Empty', 'Other']);
+    await pick(house, 'Other');
+    await pick(nation, 'NationA');
+    expect(house.value).toBe('');
+  });
+
+  it('renames a house everywhere, and loads a backup as unsaved edits', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const app = fixture.componentInstance;
+    app.showNations.set(true);
+    await settle(fixture);
+    const field = root.querySelector<HTMLInputElement>('input[aria-label="Name of house HouseC"]')!;
+    field.value = 'Renamed';
+    field.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(root.querySelector('app-tree-view')?.textContent).toContain('House Renamed');
+    const shown = [...root.querySelectorAll('app-person-card .house')].map((tag) => tag.textContent?.trim());
+    expect(shown).toEqual(['House Renamed', 'House Renamed', 'House HouseA']);
+
+    const load = async (content: string) => {
+      await app.onImportBackup({ files: [new File([content], 'x.json')], value: '' } as unknown as HTMLInputElement);
+      await settle(fixture);
+    };
+    await load('{"people":"no"}');
+    expect(app.statusMessage()).toContain('not a backup');
+    await load('{"nations":[{"name":"No list"}]}');
+    expect(app.statusMessage()).toContain('not a backup');
+    await load('{"nations":[{"name":"Imported","houses":["Fresh"]}]}');
+    expect(root.querySelector('app-filter-bar')?.textContent).toContain('House Fresh');
+    expect(root.querySelector('app-tree-view')?.textContent).toContain('House Renamed');
+    expect(app.dirty()).toBe(true);
   });
 
   it('counts people in the same words whatever is selected', async () => {

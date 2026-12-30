@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -10,6 +10,7 @@ import { type Audience, EVERYONE, audienceFields, parentageAudience, parentageFi
 import { houseLabel } from '../../models/labels';
 import type { Person } from '../../models/person';
 import { SILHOUETTES, silhouetteUrl } from '../../models/silhouettes';
+import { ViewModeService } from '../../services/view-mode.service';
 import { TreeDataService } from '../../services/tree-data.service';
 import { type Versions, tidyVersions } from '../../models/versions';
 import { PlayerVersions } from '../player-versions/player-versions';
@@ -53,6 +54,7 @@ function chronologyValidator(group: AbstractControl): ValidationErrors | null {
   styleUrl: './person-form.scss',
 })
 export class PersonForm {
+  private readonly viewMode = inject(ViewModeService);
   private readonly treeData = inject(TreeDataService);
   private readonly formBuilder = inject(FormBuilder);
 
@@ -91,6 +93,7 @@ export class PersonForm {
   readonly audience = signal<Audience>(EVERYONE);
   readonly parentage = signal<Audience>(EVERYONE);
   readonly houseLabel = houseLabel;
+  readonly nations = this.treeData.nationTree;
 
   readonly silhouettes = SILHOUETTES;
   readonly silhouetteUrl = silhouetteUrl;
@@ -167,10 +170,17 @@ export class PersonForm {
   }
 
   private resetForNew(): void {
+    // Starts in the nation and house being looked at, when it is just one.
+    const filter = untracked(this.viewMode.filter);
+    const tree = untracked(this.nations);
+    const house = filter.houses.length === 1 ? filter.houses[0] : '';
+    const nation =
+      tree.find(({ houses }) => houses.includes(house))?.name ??
+      (filter.nations.length === 1 ? filter.nations[0] : '');
     this.form.reset({
       name: '',
-      house: '',
-      nation: '',
+      house,
+      nation,
       title: '',
       birthDay: null,
       birthMonth: null,
@@ -193,6 +203,17 @@ export class PersonForm {
     this.spouseIds.set([]);
     this.parentSearch.set('');
     this.spouseSearch.set('');
+  }
+
+  housesOf(nation: string): string[] {
+    return this.nations().find(({ name }) => name === nation)?.houses ?? [];
+  }
+
+  /** A house from another nation can't stay chosen. A nation's only house is chosen for you. */
+  onNationChange(): void {
+    const { nation, house } = this.form.controls;
+    const houses = this.housesOf(nation.value);
+    if (!houses.includes(house.value)) house.setValue(houses.length === 1 ? houses[0] : '');
   }
 
   nameFor(id: string): string {

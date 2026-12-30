@@ -3,7 +3,7 @@ import type { DynastyEvent } from './dynasty-event';
 import type { LoreDoc } from './lore-doc';
 import type { Person, PersonLike, PlayerPerson } from './person';
 import { versionFor } from './versions';
-import type { WorldFilter } from './world';
+import { type WorldFilter, matchesFilter } from './world';
 
 /**
  * Pure projection + filtering logic, deliberately free of Angular DI so it can
@@ -97,16 +97,14 @@ export function toPlayerEvents(
 ): DynastyEvent[] {
   const known = people.filter((person) => isVisibleTo(person, playerId));
   const personIds = new Set(known.map((person) => person.id));
-  // A house or nation with no people at all is no secret, just not filled in yet.
-  const secret = (key: 'house' | 'nation', value: string) =>
-    people.some((person) => person[key] === value) && !known.some((person) => person[key] === value);
+  const isKnown = (key: 'house' | 'nation', value: string) => known.some((person) => person[key] === value);
 
   return visibleItems(events, playerId).map(({ versions, ...event }) => ({
     ...event,
     description: versionFor(event.description, versions, playerId),
     relatedPersonIds: event.relatedPersonIds.filter((id) => personIds.has(id)),
-    houses: event.houses.filter((house) => !secret('house', house)),
-    nations: event.nations.filter((nation) => !secret('nation', nation)),
+    houses: event.houses.filter((house) => isKnown('house', house)),
+    nations: event.nations.filter((nation) => isKnown('nation', nation)),
   }));
 }
 
@@ -147,17 +145,6 @@ export interface FilteredPerson<T> {
 }
 
 /**
- * Union match: a person qualifies if their nation is one of `filter.nations`
- * *or* their house is one of `filter.houses` — not both. Selecting several
- * nations/houses together is how "combine timelines" works (see `WorldFilter`).
- * Only called once at least one of the two arrays is non-empty (`applyOverlapFilter`
- * short-circuits the fully-unfiltered case before reaching here).
- */
-function matchesFilter(person: PersonLike, filter: WorldFilter): boolean {
-  return filter.nations.includes(person.nation) || filter.houses.includes(person.house);
-}
-
-/**
  * Filters the flat pool to a house/nation **without severing its edges**.
  *
  * Everyone matching the filter is `core`. Anyone directly connected to a core
@@ -175,7 +162,7 @@ export function applyOverlapFilter<T extends PersonLike>(
   }
 
   const coreIds = new Set(
-    people.filter((person) => matchesFilter(person, filter)).map((person) => person.id),
+    people.filter((person) => matchesFilter(filter, [person.nation], [person.house])).map((person) => person.id),
   );
 
   const adjacentIds = new Set<string>();
@@ -209,21 +196,4 @@ export function applyOverlapFilter<T extends PersonLike>(
     }
   }
   return result;
-}
-
-/** Distinct nation names present in the pool, sorted. */
-export function collectNations(people: readonly PersonLike[]): string[] {
-  return [...new Set(people.map((person) => person.nation))].filter(Boolean).sort();
-}
-
-/**
- * Distinct house names, optionally narrowed to one nation. Houses are listed
- * for the nation currently in focus so the picker stays short.
- */
-export function collectHouses(
-  people: readonly PersonLike[],
-  nation: string | null,
-): string[] {
-  const scoped = nation === null ? people : people.filter((p) => p.nation === nation);
-  return [...new Set(scoped.map((person) => person.house))].filter(Boolean).sort();
 }

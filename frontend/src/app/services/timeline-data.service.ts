@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { type Audience, audienceFields } from '../models/audience';
 import type { DynastyEvent } from '../models/dynasty-event';
 import { toPlayerEvents } from '../models/projection';
-import type { WorldEventsFile } from '../models/world';
+import { type WorldEventsFile, matchesFilter } from '../models/world';
 import { SessionService } from './session.service';
 import { DEFAULT_WORLD, TreeDataService } from './tree-data.service';
 import { ViewModeService } from './view-mode.service';
@@ -58,9 +58,9 @@ export class TimelineDataService {
    * Events after the nation/house filter, the year range, and any person
    * selection made in the tree.
    *
-   * The nation/house test mirrors the tree's overlap rule (union match — see
-   * `WorldFilter`): an event counts if *any* of its own `nations`/`houses` tags
-   * is in the selected sets *or* if it involves anyone in the filtered people
+   * The nation/house test mirrors the tree's overlap rule (see
+   * `matchesFilter`): an event counts if *any* of its own `nations`/`houses` tags
+   * is selected *or* if it involves anyone in the filtered people
    * set, so a cross-house wedding stays on the timeline for both houses.
    * Range/sort anchor on `startYear` only — `endYear` (when present) doesn't
    * currently widen the range match.
@@ -84,10 +84,12 @@ export class TimelineDataService {
 
         if (filter.nations.length === 0 && filter.houses.length === 0) return true;
 
-        const ownMatch =
-          event.nations.some((nation) => filter.nations.includes(nation)) ||
-          event.houses.some((house) => filter.houses.includes(house));
-        if (ownMatch) return true;
+        // An event about a house is also about the nation it belongs to.
+        const nations = this.treeData
+          .nationTree()
+          .filter(({ name, houses }) => event.nations.includes(name) || event.houses.some((h) => houses.includes(h)))
+          .map(({ name }) => name);
+        if (matchesFilter(filter, [...event.nations, ...nations], event.houses)) return true;
 
         return event.relatedPersonIds.some((id) => peopleInScope.has(id));
       })
@@ -323,6 +325,19 @@ export class TimelineDataService {
     const wasDirty = this._dirty();
     this.updateEvent(id, audienceFields(audience));
     if (alreadySaved && !wasDirty) this.markSaved(this.serialize());
+  }
+
+  /** Follows a renamed house or nation. */
+  renameTag(kind: 'houses' | 'nations', from: string, to: string): void {
+    if (!this._events().some((event) => event[kind].includes(from))) return;
+    this.commit(
+      this._events().map((event) => ({ ...event, [kind]: event[kind].map((tag) => (tag === from ? to : tag)) })),
+    );
+  }
+
+  /** Replaces every event with the ones from a backup, as an unsaved edit. */
+  importAll(events: DynastyEvent[]): void {
+    this.commit(events);
   }
 
   /** Drops a deleted person's id from every event that referenced them. */

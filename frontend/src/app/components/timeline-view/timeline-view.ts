@@ -22,7 +22,6 @@ import { VisibilityDialogService } from '../../services/visibility-dialog.servic
 import { type Versions, tidyVersions } from '../../models/versions';
 import { PlayerVersions } from '../player-versions/player-versions';
 import { VisibilityPicker } from '../visibility-picker/visibility-picker';
-import { collectHouses } from '../../models/projection';
 import { TimelineDataService } from '../../services/timeline-data.service';
 import type { PlayerPerson } from '../../models/person';
 import { TreeDataService } from '../../services/tree-data.service';
@@ -131,7 +130,7 @@ export class TimelineView {
   readonly nationTagSearch = signal<string>('');
   readonly houseTagSearch = signal<string>('');
 
-  private readonly allHouses = computed<string[]>(() => collectHouses(this.treeData.gmPeople(), null));
+  private readonly allHouses = computed<string[]>(() => this.treeData.nationTree().flatMap(({ houses }) => houses));
 
   readonly nationTagResults = computed(() => {
     const chosen = new Set(this.eventNations());

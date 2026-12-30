@@ -66,29 +66,21 @@ export class ViewModeService {
     this._filter.set(filter);
   }
 
-  /**
-   * Plain-click behaviour: fast single-timeline jump. Replaces the *whole*
-   * selection with just this one nation (clearing any selected houses too —
-   * jumping means "show only this timeline"), or with nothing at all when
-   * `nation` is `null` (the "All" chip — a full reset, matching `jumpToHouse(null)`,
-   * so either group's "All" behaves identically rather than clearing only
-   * its own facet and leaving the other silently still filtering).
-   */
+  /** Shows one nation, or everything for null. Houses are parts of nations, so they start over. */
   jumpToNation(nation: string | null): void {
     this._filter.set(nation === null ? EMPTY_WORLD_FILTER : { nations: [nation], houses: [] });
   }
 
+  /** Narrows to one house, or back to the whole of the chosen nations for null. */
   jumpToHouse(house: string | null): void {
-    this._filter.set(house === null ? EMPTY_WORLD_FILTER : { nations: [], houses: [house] });
+    this._filter.update(({ nations }) => ({ nations, houses: house === null ? [] : [house] }));
   }
 
-  /** Ctrl/Cmd-click behaviour: adds/removes one nation from the current selection, to combine timelines. */
+  /** Combining: adds or removes one nation. The houses listed change with it, so they start over. */
   toggleNation(nation: string): void {
-    this._filter.update((current) => ({
-      ...current,
-      nations: current.nations.includes(nation)
-        ? current.nations.filter((n) => n !== nation)
-        : [...current.nations, nation],
+    this._filter.update(({ nations }) => ({
+      nations: nations.includes(nation) ? nations.filter((n) => n !== nation) : [...nations, nation],
+      houses: [],
     }));
   }
 

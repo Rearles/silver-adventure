@@ -160,6 +160,23 @@ describe('the site API', () => {
     expect(await news(ann)).toEqual([]);
   });
 
+  it('keeps the list of houses for the GM', async () => {
+    const nations = [{ name: 'N', houses: ['A', 'UNHEARD-OF'] }];
+    await call('/api/world/world/nations', gm, 'POST', { nations });
+    expect((await call('/api/world/world/nations', gm)).body).toEqual({ nations });
+    const ann = await signIn('Ann', 'ann-password');
+    expect((await call('/api/world/world/nations', ann)).body).toEqual({ nations: [] });
+    expect((await call('/api/world/world/nations', ann, 'POST', { nations: [] })).status).toBe(403);
+  });
+
+  it('never reads what the old site left in the same bucket', async () => {
+    site.files.set('old.json', JSON.stringify({ people: [{ ...person, name: 'OLD' }] }));
+    for (const token of [gm, await signIn('Ann', 'ann-password')]) {
+      expect((await call('/api/world/old', token)).body).toEqual({ people: [] });
+    }
+    expect([...site.files.keys()].filter((key) => !/^(player-site|_private)\//.test(key))).toEqual(['old.json']);
+  });
+
   it('announces a save without its content', () => {
     expect(site.announcements).toEqual(['{"kind":"people"}']);
   });

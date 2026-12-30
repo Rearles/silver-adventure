@@ -255,6 +255,11 @@ export class LoreDataService {
     return doc;
   }
 
+  /** Replaces every page with the ones from a backup, as an unsaved edit. */
+  importAll(lore: LoreDoc[]): void {
+    this.commit(lore);
+  }
+
   updateDoc(id: string, changes: Partial<Omit<LoreDoc, 'id'>>): void {
     this.commit(this._lore().map((doc) => (doc.id === id ? { ...doc, ...changes, id } : doc)));
   }

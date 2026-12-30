@@ -1,9 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { type Audience, audienceFields, parentageFields } from '../models/audience';
+import { type Nation, nationTree } from '../models/nations';
 import type { GmNotes, Person, PersonLike, PlayerPerson } from '../models/person';
-import { applyOverlapFilter, collectHouses, collectNations, toPlayerPeople } from '../models/projection';
+import { applyOverlapFilter, toPlayerPeople } from '../models/projection';
 import type { FilteredPerson } from '../models/projection';
 import type { WorldPeopleFile } from '../models/world';
+import { NationsService } from './nations.service';
 import { SessionService } from './session.service';
 import { ViewModeService } from './view-mode.service';
 
@@ -25,6 +27,7 @@ export const DEFAULT_WORLD = 'world';
 export class TreeDataService {
   private readonly viewMode = inject(ViewModeService);
   private readonly session = inject(SessionService);
+  private readonly nationsData = inject(NationsService);
 
   private readonly _people = signal<Person[]>([]);
   private readonly _world = signal<string>(DEFAULT_WORLD);
@@ -60,16 +63,21 @@ export class TreeDataService {
     applyOverlapFilter(this.displayPeople(), this.viewMode.filter()),
   );
 
-  readonly nations = computed<string[]>(() => collectNations(this.displayPeople()));
   /**
-   * Scoped to the selected nation only when exactly one is selected —
-   * `collectHouses` takes a single nation-or-null, so 0 or 2+ selected
-   * nations both fall back to listing every house (unscoped).
+   * Every nation with its houses. The GM's includes the empty ones on the GM's list. A
+   * player's is worked out from the people they can see, and from nothing else.
    */
+  readonly nationTree = computed<Nation[]>(() =>
+    nationTree(this.viewMode.isGmView() ? this.nationsData.nations() : [], this.displayPeople()),
+  );
+  readonly nations = computed<string[]>(() => this.nationTree().map(({ name }) => name));
+  /** Only the houses of the chosen nations, so an impossible pair can't be picked. */
   readonly houses = computed<string[]>(() => {
-    const selectedNations = this.viewMode.filter().nations;
-    const nation = selectedNations.length === 1 ? selectedNations[0] : null;
-    return collectHouses(this.displayPeople(), nation);
+    const chosen = this.viewMode.filter().nations;
+    return this.nationTree()
+      .filter(({ name }) => chosen.length === 0 || chosen.includes(name))
+      .flatMap(({ houses }) => houses)
+      .sort((x, y) => x.localeCompare(y));
   });
 
   readonly count = computed<number>(() => this.displayPeople().length);
@@ -195,6 +203,7 @@ export class TreeDataService {
 
   /** The message only says what was saved. Each browser fetches the version it may see. */
   private applyLivePush(raw: string, world: string): void {
+    if (raw.includes('"nations"')) void this.nationsData.refresh();
     if (this.session.isGm() && (this._dirty() || !raw.includes('"people"'))) return;
     void this.refetch(world);
   }
@@ -314,6 +323,17 @@ export class TreeDataService {
         person.id === id ? { ...person, ...changes, id } : person,
       ),
     );
+  }
+
+  /** Follows a renamed or moved house or nation. */
+  updateWhere(matches: (person: Person) => boolean, changes: Partial<Omit<Person, 'id'>>): void {
+    if (!this._people().some(matches)) return;
+    this.commit(this._people().map((person) => (matches(person) ? { ...person, ...changes } : person)));
+  }
+
+  /** Replaces everyone with the people from a backup, as an unsaved edit. */
+  importAll(people: Person[]): void {
+    this.commit(people);
   }
 
   /**

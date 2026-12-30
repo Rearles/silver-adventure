@@ -21,20 +21,34 @@
 
     <div class="row">
       <div class="field grow">
-        <label for="pf-house">House *</label>
-        <input id="pf-house" formControlName="house" autocomplete="off" />
-        @if (form.controls.house.touched && form.controls.house.invalid) {
-          <span class="error-text">A house is required.</span>
-        }
-      </div>
-      <div class="field grow">
         <label for="pf-nation">Nation *</label>
-        <input id="pf-nation" formControlName="nation" autocomplete="off" />
+        <select id="pf-nation" formControlName="nation" (change)="onNationChange()">
+          <option value="" disabled>Choose a nation</option>
+          @for (nation of nations(); track nation.name) {
+            <option [value]="nation.name">{{ nation.name }}</option>
+          }
+        </select>
         @if (form.controls.nation.touched && form.controls.nation.invalid) {
           <span class="error-text">A nation is required.</span>
         }
       </div>
+      <div class="field grow">
+        <label for="pf-house">House *</label>
+        <select id="pf-house" formControlName="house">
+          <option value="" disabled>Choose a house</option>
+          @for (house of housesOf(form.controls.nation.value); track house) {
+            <option [value]="house">{{ houseLabel(house) }}</option>
+          }
+        </select>
+        @if (form.controls.house.touched && form.controls.house.invalid) {
+          <span class="error-text">A house is required.</span>
+        }
+      </div>
     </div>
+
+    @if (nations().length === 0) {
+      <p class="hint">There are no nations or houses yet. Close this and add them with the Houses button first.</p>
+    }
 
     <div class="row">
       <div class="field">

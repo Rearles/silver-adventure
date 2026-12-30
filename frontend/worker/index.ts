@@ -23,7 +23,7 @@ export { WorldRoom };
 /** Who is asking. Every answer about the world depends on this. */
 type Viewer = { role: 'gm' } | { role: 'player'; playerId: string };
 
-type WorldKind = 'people' | 'events' | 'lore';
+type WorldKind = 'people' | 'events' | 'lore' | 'nations';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -130,21 +130,31 @@ const FILE_SUFFIX: Readonly<Record<WorldKind, string>> = {
   people: '.json',
   events: '-events.json',
   lore: '-lore.json',
+  nations: '-nations.json',
 };
 
+/**
+ * The bucket also holds the world of the site this one replaced, under other names. The
+ * folder keeps the two apart, so none of the old content can be read here.
+ */
+const fileKey = (world: string, kind: WorldKind): string => `player-site/${world}${FILE_SUFFIX[kind]}`;
+
 async function readList<T>(env: Env, world: string, kind: WorldKind): Promise<T[]> {
-  const stored = await env.WORLD_BUCKET.get(world + FILE_SUFFIX[kind]);
+  const stored = await env.WORLD_BUCKET.get(fileKey(world, kind));
   if (stored === null) return [];
   return ((JSON.parse(await stored.text()) as Record<string, T[] | undefined>)[kind] ?? []) as T[];
 }
 
 /**
- * GET /api/world/:world[/events|/lore]. The GM gets everything. A player gets only
+ * GET /api/world/:world[/events|/lore|/nations]. The GM gets everything. A player gets only
  * what is theirs: anything hidden from them, and every other player's biographies, are
  * removed here, before sending.
  */
 async function readWorld(env: Env, world: string, kind: WorldKind, viewer: Viewer): Promise<Response> {
   if (viewer.role === 'gm') return json({ [kind]: await readList(env, world, kind) });
+
+  // A house without anyone the player knows is the GM's business.
+  if (kind === 'nations') return json({ nations: [] });
 
   const people = await readList<Person>(env, world, 'people');
   if (kind === 'people') return json({ people: toPlayerPeople(people, viewer.playerId) });
@@ -157,7 +167,7 @@ async function readWorld(env: Env, world: string, kind: WorldKind, viewer: Viewe
 }
 
 async function saveList(env: Env, world: string, kind: WorldKind, text: string): Promise<void> {
-  await env.WORLD_BUCKET.put(world + FILE_SUFFIX[kind], text, {
+  await env.WORLD_BUCKET.put(fileKey(world, kind), text, {
     httpMetadata: { contentType: 'application/json' },
   });
   await env.WORLD_ROOM.get(env.WORLD_ROOM.idFromName(world)).announce(kind);
@@ -263,7 +273,7 @@ export default {
       return handleNews(request, env, decodeURIComponent(rawName), viewer.playerId);
     }
 
-    if (area === 'world' && rawName && (part === undefined || part === 'events' || part === 'lore')) {
+    if (area === 'world' && rawName && (part === undefined || part === 'events' || part === 'lore' || part === 'nations')) {
       const world = decodeURIComponent(rawName);
       const kind: WorldKind = part ?? 'people';
       if (request.method === 'GET') return readWorld(env, world, kind, viewer);

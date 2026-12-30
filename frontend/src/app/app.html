@@ -26,13 +26,14 @@
         }
         <button type="button" class="btn" (click)="showReveal.set(true)">Reveal</button>
         <button type="button" class="btn" (click)="onAddPerson()">+ Person</button>
+        <button type="button" class="btn" (click)="showNations.set(true)">Houses</button>
         <button type="button" class="btn" [disabled]="!dirty()" (click)="onRevert()">Revert</button>
         <button type="button" class="btn" (click)="onSaveWorld()">
           Save{{ dirty() ? ' *' : '' }}
         </button>
-        <button type="button" class="btn btn-sm" title="Download a local backup copy" (click)="onExportBackup()">
-          Export backup
-        </button>
+        <button type="button" class="btn" title="Download everything as one file" (click)="onExportBackup()">Export</button>
+        <button type="button" class="btn" title="Load a file made with Export" (click)="backup.click()">Import</button>
+        <input #backup type="file" accept=".json,application/json" hidden (change)="onImportBackup(backup)" />
       }
 
       @if (newsCount() > 0) {
@@ -123,6 +124,13 @@
       <div class="overlay" (click)="showReveal.set(false)"></div>
       <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Reveal">
         <app-quick-reveal (closed)="showReveal.set(false)" />
+      </div>
+    }
+
+    @if (showNations()) {
+      <div class="overlay" (click)="showNations.set(false)"></div>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Nations and Houses">
+        <app-nations-editor (closed)="showNations.set(false)" />
       </div>
     }
 

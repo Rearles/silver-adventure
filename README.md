@@ -35,6 +35,10 @@ npm run build          # production build
 - Nothing about the world is sent without a sign-in. The GM signs in with the name
   `GM`. Players sign in with the name and password the GM sets under **Player
   logins**. Changing a password or removing a player ends their sessions at once.
+- Houses belong to nations. The GM keeps the list under **Houses**, and people, filters and
+  event tags pick from it. Players see a house only once they can see someone in it.
+- **Export** downloads everything as one file, and **Import** loads such a file as unsaved
+  edits. A file with only some of the lists replaces only those.
 - Each person has a biography that everyone knows, plus an optional version for each
   player that replaces it. The Worker removes every other player's version, hidden
   people, events and pages, GM notes and tags before sending anything.
@@ -56,14 +60,15 @@ biographies. They belong in the site itself.
 
 ## Putting it online
 
-It needs its own Cloudflare project, separate from the original site's.
+The site runs on the Cloudflare Worker `age-of-aether-campaign`. Cloudflare builds and
+deploys the production branch by itself after every push or merge to it.
 
-1. Create an R2 bucket named `player-site-data`.
-2. Create a Worker named `player-site` from this branch, with root directory
-   `frontend`, build command `npm run build` and deploy command `npx wrangler deploy`.
-3. Under the Worker's settings, add two secrets: `GM_PASSWORD`, and `SESSION_SECRET`
-   set to a long random text. No one can sign in until both are set.
-4. Sign in as `GM` and set each player's password under **Player logins**.
+- The Worker needs two secrets: `GM_PASSWORD`, and `SESSION_SECRET` set to a long random
+  text. No one can sign in until both are set.
+- It saves to the R2 bucket `age-of-aether-world-data`, in the folders `player-site/` and
+  `_private/`. Files outside those belong to the site it replaced and are never read.
+- After the first deploy, sign in as `GM`, set each player's password under **Player
+  logins**, and add nations and houses under **Houses** or with **Import**.
 
 Changing `SESSION_SECRET` later signs everyone out and means setting every player's
 password again.
@@ -71,7 +76,8 @@ password again.
 ## Trying it without hosting
 
 `npm run build && node preview/build.mjs <folder>` makes a copy that runs the same
-Worker code inside the page, with test people.
+Worker code inside the page, with test people. Add a file made with **Export** as a second
+argument to use its nations and houses.
 
 ## Look
 
