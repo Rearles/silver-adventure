@@ -8,22 +8,10 @@ const locked = () => !mode && (!rec || rec.state === 'waiting' || rec.state === 
 const owner = () => isGm ? '' : store.name();
 
 /* ---- saying things ---- */
-let toastWait = 0;
-const say = t => { $('told').textContent = ''; setTimeout(() => { $('told').textContent = t; }, 50); };
-function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastWait); toastWait = setTimeout(() => { $('toast').classList.remove('on'); $('toast').textContent = ''; }, 7000); }
-const state = t => { if ($('state').textContent !== t) $('state').textContent = t; };
 let barText = '';
 function bar_(html) { if (html === barText) return; barText = html; $('bar').hidden = !html; $('bar').innerHTML = html; }
 const OFFLINE = 'You are offline. Your last changes are kept on this device and will be saved when you are back.';
 const SIGNEDOUT = () => `Your sign-in has run out. Nothing is lost. Sign in again in another tab, and this page goes on by itself. <a href="${ROOT}" target="_blank" rel="noopener">Sign in</a>`;
-/* A question that has to be answered first. Answers the pressed button's value, or '' for Escape. */
-function ask(title, html, buttons) {
-  const d = $('dlg'), was = keyOf(document.activeElement);
-  d.innerHTML = `<form method="dialog"><h2 id="dlg-t" tabindex="-1">${title}</h2>${html}<div class="pick ends">${buttons.map(([v, t, cls]) => `<button value="${v}"${cls ? ` class="${cls}"` : ''}>${t}</button>`).join('')}</div></form>`;
-  d.returnValue = ''; d.showModal(); d.querySelector('textarea,h2').focus();
-  return new Promise(ok => { d.onclose = () => { const v = d.returnValue, typed = d.querySelector('textarea')?.value || ''; setTimeout(() => refocus(was)); ok(v && {v, typed}); }; });
-}
-
 /* ---- keeping the character ---- */
 let past = [], now = '', lastKey = '', lastAt = 0, dirty = false, saving = null, wait = 0, tries = 0;
 const shot = () => { const {ui, ...rest} = b; return JSON.stringify(rest); };
@@ -85,15 +73,6 @@ const banner = () => mode === 'gm' ? 'You are changing this character. The playe
   : !rec || !page.startsWith('c') ? '' : rec.held ? 'Your GM is changing something here. You can keep reading, and it will be yours again when they close it.' : rec.state === 'waiting' && part !== 'send' ? `This character is waiting for your GM’s approval. <button type="button" data-takeback="${rec.id}">Take it back</button>` : rec.state === 'approved' && part !== 'play' && part !== 'send' ? 'Your GM has approved this character. To change something now, ask your GM.' : '';
 
 /* ---- drawing ---- */
-/* Finds the same button or box again after a redraw, so that the keyboard stays where it was. */
-function keyOf(el) {
-  if (!el || el === document.body || el.id === 'main') return null; if (el.id) return ['#' + CSS.escape(el.id)];
-  const d = [...el.attributes].filter(a => a.name.startsWith('data-') && !['data-why', 'data-t'].includes(a.name)), home = el.closest('[id^="e-"],[id^="c-"]'), out = [];
-  if (d.length) { const s = el.tagName.toLowerCase() + d.map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join(''); out.push(s); }
-  if (el.matches('.tm')) { const all = [...document.querySelectorAll('#main .tm')].filter(x => x.dataset.t === el.dataset.t); out.push([el.dataset.t, all.indexOf(el)]); }
-  if (home) out.push(`#${CSS.escape(home.id)} [data-open]`, `#${CSS.escape(home.id)} button`); return out;
-}
-function refocus(keys) { for (const k of keys || []) { const el = Array.isArray(k) ? [...document.querySelectorAll('#main .tm')].filter(x => x.dataset.t === k[0])[k[1]] : document.querySelector(k); if (el) { el.focus({preventScroll: true}); return el; } } $('main').querySelector('h2')?.focus({preventScroll: true}); }
 const words3 = () => ({bp: b.bp, twos: R.twos ? '' : ' Only one can be a 5 and only one a 1, unless your GM says otherwise.', race: b.race ? 'You have chosen. You can still compare, or choose another one. The number in your Race slot follows.' : `Look at the ones your Race slot of ${b.slots.race} can buy, and choose one. If you choose another, your slot changes with it.`,
   mast: w.mHave, mastpoints: w.mHave === 1 ? 'Point' : 'Points', spell: w.spHave, most: (R.tenths ?? 9) >= 7 ? ', and you must spend almost all of it' : (R.tenths ? `, and you must spend at least ${tenthsOf(R.tenths)} of it` : ''), spend: R.tenths === 0 ? '' : `Spend at least ${tenthsOf(R.tenths ?? 9)}.`});
 function partPage() {
@@ -147,7 +126,7 @@ async function leave() { if (mode === 'gm') { if (!await flush() && dirty) { toa
 const TITLES = {list: 'Your characters', premise: 'Premise', checks: 'What is different', steps: 'Steps', map: 'From 1 to 9', terms: 'Age of Aether terms', sheet: 'Character Sheet', play: 'Your checks', changes: 'Changes requested'};
 async function route() {
   const [p = '', id = '', s = ''] = location.hash.slice(1).split('/'), was = [page, part]; $('links').classList.remove('on'); $('menu').setAttribute('aria-expanded', 'false'); $('steps').classList.remove('all'); $('toast').classList.remove('on'); $('toast').textContent = '';
-  if (isGm && !p) return location.replace('gm/');
+  if (isGm && (!p || p === 'premise')) return location.replace('gm/' + (p ? '#premise' : ''));
   if (p === 'c' || p === 'suggest') {
     if (rec?.id !== id || !b || p === 'suggest' && mode !== 'suggest') { if (!await open(id, p)) return; }
     if (part && VIEW[part] && was[0] === 'c' && s !== part && !locked()) { if (!b.ui.seen.includes(part)) { b.ui.seen.push(part); keep(); } }
@@ -179,7 +158,7 @@ const load = (src, id) => $(id) ? null : new Promise(ok => { const s = Object.as
 async function lists() {
   const [a, z] = await Promise.all([store.call('characters'), store.call('story')]);
   if (a.status === 403 || z.status === 403) return notOpen(); if (a.ok) { list = a.characters.sort((x, y) => y.saved - x.saved); gone = a.deleted; R = a.rules || R; } if (z.ok) story = z; if (page !== 'c') bar_(a.status === 401 ? SIGNEDOUT() : a.ok ? '' : 'Your characters can’t be reached. Check your connection. <button type="button" data-again>Try again</button>');
-  if (R.choose) await load('choose.js', 'choose-js');
+  if (R.choose) { await load('choose.js', 'choose-js'); await load('choose-ui.js', 'choose-ui'); }
 }
 function notOpen() { page = 'closed'; part = ''; b = w = rec = null; $('main').innerHTML = `<h2 tabindex="-1">Your GM hasn’t opened this yet</h2><p>Ask your GM about it, then come back.</p><p><a href="${ROOT}">Family Trees</a></p>`; $('steps').hidden = $('where').hidden = $('undo').hidden = $('nm').hidden = true; $('links').innerHTML = ''; bar_(''); }
 
