@@ -58,6 +58,8 @@ export class GmDossier {
     goals: [''],
     ambitions: [''],
     secrets: [''],
+    stats: [''],
+    notes: [''],
   });
 
   readonly person = computed(() => this.treeData.personById(this.personId()));
@@ -83,6 +85,8 @@ export class GmDossier {
         goals: notes.goals ?? '',
         ambitions: notes.ambitions ?? '',
         secrets: notes.secrets ?? '',
+        stats: notes.stats ?? '',
+        notes: notes.notes ?? '',
       });
     });
   }
@@ -128,6 +132,8 @@ export class GmDossier {
       ...(value.goals.trim() !== '' ? { goals: value.goals.trim() } : {}),
       ...(value.ambitions.trim() !== '' ? { ambitions: value.ambitions.trim() } : {}),
       ...(value.secrets.trim() !== '' ? { secrets: value.secrets.trim() } : {}),
+      ...(value.stats.trim() !== '' ? { stats: value.stats.trim() } : {}),
+      ...(value.notes.trim() !== '' ? { notes: value.notes.trim() } : {}),
     };
 
     this.treeData.updateGmNotes(this.personId(), notes);

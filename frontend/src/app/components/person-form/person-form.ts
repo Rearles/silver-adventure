@@ -7,8 +7,10 @@ import {
   type ValidationErrors,
 } from '@angular/forms';
 import { type Audience, EVERYONE, audienceFields, parentageAudience, parentageFields } from '../../models/audience';
+import { npcDraft } from '../../models/npc';
+import { readNpcPdf } from '../../services/npc-pdf';
 import { houseLabel } from '../../models/labels';
-import type { Person } from '../../models/person';
+import type { GmNotes, Person } from '../../models/person';
 import { SILHOUETTES, silhouetteUrl } from '../../models/silhouettes';
 import { ViewModeService } from '../../services/view-mode.service';
 import { TreeDataService } from '../../services/tree-data.service';
@@ -60,6 +62,8 @@ export class PersonForm {
 
   /** `null` opens the form for a brand-new person. */
   readonly personId = input<string | null>(null);
+  /** An NPC creator PDF to start a new person from. */
+  readonly pdf = input<File | null>(null);
   readonly closed = output<void>();
   readonly saved = output<string>();
 
@@ -94,6 +98,11 @@ export class PersonForm {
   readonly parentage = signal<Audience>(EVERYONE);
   readonly houseLabel = houseLabel;
   readonly nations = this.treeData.nationTree;
+
+  /** What the PDF held for the GM alone. It goes into the new person's GM notes. */
+  private readonly gmNotes = signal<GmNotes | undefined>(undefined);
+  /** What happened to the last PDF. */
+  readonly pdfMessage = signal<string>('');
 
   readonly silhouettes = SILHOUETTES;
   readonly silhouetteUrl = silhouetteUrl;
@@ -133,6 +142,8 @@ export class PersonForm {
       const id = this.personId();
       if (id === null) {
         this.resetForNew();
+        const pdf = this.pdf();
+        if (pdf !== null) void this.fillFrom(pdf);
         return;
       }
       const person = this.treeData.personById(id);
@@ -196,6 +207,8 @@ export class PersonForm {
       notes: '',
       tags: '',
     });
+    this.gmNotes.set(undefined);
+    this.pdfMessage.set('');
     this.audience.set(EVERYONE);
     this.parentage.set(EVERYONE);
     this.bios.set({});
@@ -203,6 +216,46 @@ export class PersonForm {
     this.spouseIds.set([]);
     this.parentSearch.set('');
     this.spouseSearch.set('');
+  }
+
+  onChoosePdf(field: HTMLInputElement): void {
+    const file = field.files?.[0];
+    field.value = '';
+    if (file !== undefined) void this.fillFrom(file);
+  }
+
+  /** Only fills in the form. Nobody is added until the GM presses Add Person. */
+  private async fillFrom(file: File): Promise<void> {
+    this.pdfMessage.set('Reading the PDF...');
+    let data: unknown;
+    try {
+      data = await readNpcPdf(file);
+    } catch {
+      this.pdfMessage.set('The PDF reader did not load. Check your connection and try again.');
+      return;
+    }
+    const npc = npcDraft(data, untracked(this.nations));
+    if (npc === null) {
+      this.pdfMessage.set('That PDF holds no NPC. Use one saved by your NPC creator.');
+      return;
+    }
+    const { name, title, house, nation, home, gmNotes } = npc;
+    this.form.patchValue({ name, title, nation, house });
+    this.gmNotes.set(gmNotes);
+    this.audience.set({ visibility: 'hidden' });
+    const twin = this.treeData
+      .gmPeople()
+      .some((person) => person.name.toLowerCase() === name.toLowerCase() && person.house === house);
+    this.pdfMessage.set(
+      [
+        `Filled in ${name === '' ? 'the NPC' : name} from the PDF, hidden from all players.`,
+        'The stats, looks and notes go into the GM notes.',
+        house === '' ? (home === '' ? 'The PDF names no house, so choose one.' : `${home} is not on this site, so choose a house.`) : '',
+        twin ? `${houseLabel(house)} already has someone called ${name}. This adds a second one.` : '',
+      ]
+        .filter((line) => line !== '')
+        .join(' '),
+    );
   }
 
   housesOf(nation: string): string[] {
@@ -295,7 +348,8 @@ export class PersonForm {
       this.treeData.updatePerson(existingId, draft);
       this.saved.emit(existingId);
     } else {
-      const created = this.treeData.addPerson(draft);
+      const gmNotes = this.gmNotes();
+      const created = this.treeData.addPerson(gmNotes === undefined ? draft : { ...draft, gmNotes });
       this.saved.emit(created.id);
     }
     this.closed.emit();

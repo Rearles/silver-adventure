@@ -23,6 +23,10 @@ export interface GmNotes {
   ambitions?: string;
   /** The GM's own prep notes on plot secrets, distinct from `visibility`. */
   secrets?: string;
+  /** Game numbers, from an NPC creator PDF or typed by the GM. */
+  stats?: string;
+  /** Anything else the GM wants to keep. */
+  notes?: string;
 }
 
 export interface Person {

@@ -54,6 +54,25 @@
 
       <div class="section">
         <div class="section-label">
+          Game stats
+        </div>
+        <textarea
+          id="gd-stats"
+          formControlName="stats"
+          aria-label="Game stats"
+          [rows]="form.controls.stats.value === '' ? 2 : 14"
+        ></textarea>
+      </div>
+
+      <div class="section">
+        <div class="section-label">
+          Your notes
+        </div>
+        <textarea id="gd-notes" formControlName="notes" aria-label="Your notes"></textarea>
+      </div>
+
+      <div class="section">
+        <div class="section-label">
           Personality
         </div>
         <input

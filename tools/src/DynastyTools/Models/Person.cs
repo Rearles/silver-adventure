@@ -17,6 +17,8 @@ public sealed class GmNotes
     public string? Goals { get; set; }
     public string? Ambitions { get; set; }
     public string? Secrets { get; set; }
+    public string? Stats { get; set; }
+    public string? Notes { get; set; }
 }
 
 /// <summary>
