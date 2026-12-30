@@ -15,6 +15,7 @@ import {
   readSessionToken,
 } from './auth';
 import { markSeen, readNews } from './news';
+import { isNpcId, listNpcs, readNpc, removeNpc, saveNpc } from './npcs';
 import { findByName, readPlayers, removePlayer, savePlayer, toPlayerInfo } from './players';
 import { WorldRoom } from './world-room';
 
@@ -125,6 +126,27 @@ async function handlePlayers(request: Request, env: Env, id: string | undefined)
     return jsonError(405, 'not allowed');
   }
   return json({ players: (await readPlayers(env)).map(toPlayerInfo) });
+}
+
+/** /api/npcs: what the GM has made in the NPC Creator. */
+async function handleNpcs(request: Request, env: Env, id: string | undefined): Promise<Response> {
+  if (id === undefined) {
+    return request.method === 'GET' ? json({ npcs: await listNpcs(env) }) : jsonError(405, 'not allowed');
+  }
+  if (!isNpcId(id)) return jsonError(400, 'not an id');
+  if (request.method === 'GET') {
+    const npc = await readNpc(env, id);
+    return npc === null ? jsonError(404, 'There is no such NPC.') : json({ npc });
+  }
+  if (request.method === 'PUT') {
+    const error = await saveNpc(env, id, await request.text());
+    return error === null ? json({ ok: true }) : jsonError(400, error);
+  }
+  if (request.method === 'DELETE') {
+    await removeNpc(env, id);
+    return json({ ok: true });
+  }
+  return jsonError(405, 'not allowed');
 }
 
 const FILE_SUFFIX: Readonly<Record<WorldKind, string>> = {
@@ -262,6 +284,11 @@ export default {
     if (area === 'players' && part === undefined) {
       if (viewer.role !== 'gm') return jsonError(403, 'Only the GM can do that.');
       return handlePlayers(request, env, rawName === undefined ? undefined : decodeURIComponent(rawName));
+    }
+
+    if (area === 'npcs' && part === undefined) {
+      if (viewer.role !== 'gm') return jsonError(403, 'Only the GM can do that.');
+      return handleNpcs(request, env, rawName);
     }
 
     if (area === 'world' && rawName && part === 'audience' && request.method === 'POST') {

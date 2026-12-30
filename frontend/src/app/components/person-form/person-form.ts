@@ -64,6 +64,8 @@ export class PersonForm {
   readonly personId = input<string | null>(null);
   /** An NPC creator PDF to start a new person from. */
   readonly pdf = input<File | null>(null);
+  /** The same data, straight from the NPC Creator. */
+  readonly npc = input<unknown>(null);
   readonly closed = output<void>();
   readonly saved = output<string>();
 
@@ -143,7 +145,9 @@ export class PersonForm {
       if (id === null) {
         this.resetForNew();
         const pdf = this.pdf();
+        const npc = this.npc();
         if (pdf !== null) void this.fillFrom(pdf);
+        else if (npc !== null) this.fillWith(npc, 'the NPC Creator');
         return;
       }
       const person = this.treeData.personById(id);
@@ -234,6 +238,10 @@ export class PersonForm {
       this.pdfMessage.set('The PDF reader did not load. Check your connection and try again.');
       return;
     }
+    this.fillWith(data, 'the PDF');
+  }
+
+  private fillWith(data: unknown, source: string): void {
     const npc = npcDraft(data, untracked(this.nations));
     if (npc === null) {
       this.pdfMessage.set('That PDF holds no NPC. Use one saved by your NPC creator.');
@@ -243,14 +251,13 @@ export class PersonForm {
     this.form.patchValue({ name, title, nation, house, silhouette, silhouetteFlipped });
     this.gmNotes.set(gmNotes);
     this.audience.set({ visibility: 'hidden' });
-    const twin = this.treeData
-      .gmPeople()
+    const twin = untracked(this.treeData.gmPeople)
       .some((person) => person.name.toLowerCase() === name.toLowerCase() && person.house === house);
     this.pdfMessage.set(
       [
-        `Filled in ${name === '' ? 'the NPC' : name} from the PDF, hidden from all players.`,
+        `Filled in ${name === '' ? 'the NPC' : name} from ${source}, hidden from all players.`,
         'The stats, looks and notes go into the GM notes.',
-        house === '' ? (home === '' ? 'The PDF names no house, so choose one.' : `${home} is not on this site, so choose a house.`) : '',
+        house === '' ? (home === '' ? 'They have no house yet, so choose one.' : `${home} is not on this site, so choose a house.`) : '',
         twin ? `${houseLabel(house)} already has someone called ${name}. This adds a second one.` : '',
       ]
         .filter((line) => line !== '')

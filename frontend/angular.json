@@ -28,6 +28,16 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "pdf-lib.min.js",
+                "input": "node_modules/pdf-lib/dist",
+                "output": "npc-creator/lib"
+              },
+              {
+                "glob": "fontkit.umd.min.js",
+                "input": "node_modules/@pdf-lib/fontkit/dist",
+                "output": "npc-creator/lib"
               }
             ],
             "styles": [

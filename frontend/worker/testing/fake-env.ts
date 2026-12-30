@@ -27,6 +27,16 @@ export function fakeEnv(settings: Pick<Env, 'GM_PASSWORD' | 'SESSION_SECRET' | '
     WORLD_BUCKET: {
       get: async (key: string) => (files.has(key) ? { text: async () => files.get(key) } : null),
       put: async (key: string, value: string) => void files.set(key, value),
+      delete: async (key: string) => void files.delete(key),
+      // Two at a time, so that paging is tried out too.
+      list: async ({ prefix, cursor }: { prefix: string; cursor?: string }) => {
+        const keys = [...files.keys()].filter((key) => key.startsWith(prefix)).sort();
+        const from = Number(cursor ?? 0);
+        const objects = keys.slice(from, from + 2).map((key) => ({ key }));
+        return from + 2 < keys.length
+          ? { objects, truncated: true, cursor: String(from + 2) }
+          : { objects, truncated: false };
+      },
     },
     WORLD_ROOM: {
       idFromName: (name: string) => name,

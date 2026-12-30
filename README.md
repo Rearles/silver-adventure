@@ -40,6 +40,10 @@ npm run build          # production build
 - **+ Person** can be filled in from a PDF made by the NPC creator, and **Import** takes
   such a PDF too. The new person starts hidden, and the stats and notes go into the GM notes,
   which are never sent to players. The PDF is read in the browser and isn't uploaded.
+- The **NPC Creator** (`frontend/public/npc-creator/`, plain scripts) builds NPCs by the game's
+  rules, saves them as fillable PDFs and sends them to a family tree. Anyone can open its
+  address, but it works only for the GM, and the NPCs are never sent to anyone else. Its
+  rules are numbers and short notes with page references, not the rulebook's text.
 - **Export** downloads everything as one file, and **Import** loads such a file as unsaved
   edits. A file with only some of the lists replaces only those.
 - Each person has a biography that everyone knows, plus an optional version for each

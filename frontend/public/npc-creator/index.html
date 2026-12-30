@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>NPC Creator</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Even if a typed text were ever drawn as markup, nothing in it could run. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="creator.css">
+</head><body>
+<header><h1><button id="home">NPC Creator</button></h1><input id="name" placeholder="Name this NPC" aria-label="NPC name" autocomplete="off" hidden><span id="state" role="status">Loading…</span><button id="pdf" class="fill" hidden>Save PDF sheet</button><a id="trees" href="../">Family Trees</a></header>
+<div id="bar" hidden></div>
+<main id="main"><section id="cast"></section>
+<nav id="steps" aria-label="Steps" hidden></nav><section id="step" hidden></section><aside id="sum" aria-label="Sheet so far" hidden></aside></main>
+<div id="toast" role="status" hidden></div>
+<script src="lists.js"></script><script src="rules.js"></script><script src="faces.js"></script><script src="sheet.js"></script><script src="store.js"></script><script src="creator.js"></script>
+</body></html>

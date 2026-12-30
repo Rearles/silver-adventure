@@ -179,6 +179,31 @@ describe('the site API', () => {
     expect([...site.files.keys()].filter((key) => !/^(player-site|_private)\//.test(key))).toEqual(['old.json']);
   });
 
+  it('keeps NPCs for the GM alone', async () => {
+    for (const id of ['a', 'b', 'c']) {
+      expect((await call(`/api/npcs/${id}`, gm, 'PUT', { name: `NPC ${id}` })).status).toBe(200);
+    }
+    await call('/api/npcs/b', gm, 'DELETE');
+    expect((await call('/api/npcs', gm)).body).toEqual({ npcs: { a: { name: 'NPC a' }, c: { name: 'NPC c' } } });
+    expect((await call('/api/npcs/a', gm)).body).toEqual({ npc: { name: 'NPC a' } });
+    expect((await call('/api/npcs/b', gm)).status).toBe(404);
+    expect((await call('/api/npcs/a%2Fb', gm, 'PUT', {})).status).toBe(400);
+    expect((await call('/api/npcs/d', gm, 'PUT', [])).status).toBe(400);
+
+    const ann = await signIn('Ann', 'ann-password');
+    for (const [path, method] of [
+      ['/api/npcs', 'GET'],
+      ['/api/npcs/a', 'GET'],
+      ['/api/npcs/a', 'PUT'],
+      ['/api/npcs/a', 'DELETE'],
+    ]) {
+      const body = method === 'PUT' ? {} : undefined;
+      expect((await call(path, ann, method, body)).status).toBe(403);
+      expect((await call(path, '', method, body)).status).toBe(401);
+    }
+    expect((await call('/api/npcs/a', gm)).body).toEqual({ npc: { name: 'NPC a' } });
+  });
+
   it('announces a save without its content', () => {
     expect(site.announcements).toEqual(['{"kind":"people"}']);
   });
