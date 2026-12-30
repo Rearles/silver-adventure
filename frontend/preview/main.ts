@@ -67,3 +67,14 @@ globalThis.fetch = async (input, init) => {
 };
 // Nobody else is connected to a preview.
 (globalThis as { WebSocket?: unknown }).WebSocket = undefined;
+
+// The portraits travel in one file here, so a preview is a handful of files, not 140.
+const portraits = realFetch('silhouettes.json').then((response) => response.json() as Promise<Record<string, string>>);
+const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
+Object.defineProperty(HTMLImageElement.prototype, 'src', {
+  ...src,
+  set(this: HTMLImageElement, value: string) {
+    if (!value.startsWith('silhouettes/')) return src.set!.call(this, value);
+    void portraits.then((files) => src.set!.call(this, `data:image/webp;base64,${files[value.slice('silhouettes/'.length)]}`));
+  },
+});

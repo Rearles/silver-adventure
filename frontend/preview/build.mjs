@@ -1,6 +1,6 @@
 /** Usage: npm run build && node preview/build.mjs <output folder> */
 import { build } from 'esbuild';
-import { cp, readFile, writeFile } from 'node:fs/promises';
+import { cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const here = import.meta.dirname;
@@ -13,6 +13,11 @@ await build({
   format: 'esm',
   alias: { 'cloudflare:workers': join(here, '../worker/testing/cloudflare-workers.ts') },
 });
+const pictures = join(out, 'silhouettes');
+const packed = {};
+for (const name of await readdir(pictures)) packed[name] = await readFile(join(pictures, name), 'base64');
+await writeFile(join(out, 'silhouettes.json'), JSON.stringify(packed));
+await rm(pictures, { recursive: true });
 const page = await readFile(join(out, 'index.html'), 'utf8');
 await writeFile(
   join(out, 'index.html'),
