@@ -16,7 +16,7 @@ const CORE = [
   ["Slot", /(?<!spell )\b[Ss]lots?\b/g, "A number from 1 to 5 for Race, Magic, Attributes, Skills or Resources. It is the price in Build Points, and says how much you get.", "slots", "17, 18"],
   ["Quality", /Qualit(?:y|ies)/g, "The shared name for Assets and Flaws.", "qual", "22, 55"],
   ["Asset", /\bAssets?\b/g, "A helpful Quality. It costs as many points as its rating.", "qual", "22, 55"],
-  ["Flaw", /\bFlaws?\b/g, "A Quality that makes life harder. It gives you as many points as its rating.", "qual", "22, 57"],
+  ["Flaw", /\bFlaws?\b/g, "A Quality that makes life harder. It gives you as many points as its rating.", "qual", "22, 58"],
   ["Rating", /\bratings?\b/g, "What an Asset costs or a Flaw gives, in points. A contact’s ratings go from 1 to 4.", "qual", "22, 194"],
   ["Attribute Points", /Attribute Points?/g, "What you buy your eight attribute dice with. A die costs its own size: 8 points for a d8.", "attr", "22"],
   ["Active Skill Points", /Active Skill Points?/g, "What you buy your skill dice with. A die costs its own size: 8 points for a d8.", "skill", "26"],

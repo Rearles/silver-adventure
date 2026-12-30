@@ -157,6 +157,9 @@ function blank() {
     life: '', gear: [], contacts: []};
 }
 
+// What counts as clothing for Portly (p. 63).
+const CLOTHES = ['Worker\'s Outfit', 'Common Attire', 'Fancy Suit', 'Opulent Threads', 'Greatcoat or cloak', 'Longcoat', 'Oilskins', 'Arctic Outfit', 'Desert Outfit'];
+
 /* Works out every total and lists what breaks a rule ("rule") or what the book advises against ("advice").
    R is what the GM allows: tenths of the money that must be spent, two slots at 5 or at 1, schools at Master.
    Left out, the book's own numbers count, and two 5s or two 1s are only advice. */
@@ -281,12 +284,13 @@ function work(b, R = {}) {
   const credit = (anti ? 0 : 100) + (soc ? 500 : 0);
   const cPrice = c => CONTACT[0][num(c.i)] * CONTACT[1][num(c.l)] * CONTACT[2][num(c.a)] * (anti ? 2 : 1);
   const cSum = b.contacts.reduce((n, c) => n + cPrice(c), 0), cPay = Math.max(0, cSum - credit) * (soc === 6 ? .75 : 1);
-  const gear = b.gear.reduce((n, g) => n + num(g.q) * num(g.c), 0), life = LIFE[b.life] || 0;
+  const each = g => F('Portly').length && (g.k === 'a' || CLOTHES.includes(g.n)) ? Math.round(num(g.c) * 110) / 100 : num(g.c);
+  const gear = b.gear.reduce((n, g) => n + num(g.q) * each(g), 0), life = LIFE[b.life] || 0;
   const spent = gear + cPay + life, left = cash - spent, keep = Math.round(cash * (10 - (R.tenths ?? 9))) / 10;
   if (!b.life) bad('res', 'Choose a lifestyle.', 27);
   if (spent > cash) bad('res', `${sc(spent - cash)} over budget.`, 27);
   else if (left > keep) bad('res', `${sc(left)} left. Only ${sc(keep)} can be kept as cash.`, 27);
-  for (const g of b.gear) if (num(g.c) > third) bad('res', `${g.n || 'An item'} costs more than a third of the starting money, ${sc(third)}.`, 27);
+  for (const g of b.gear) if (each(g) > third) bad('res', `${g.n || 'An item'} costs more than a third of the starting money, ${sc(third)}.`, 27);
   for (const c of b.contacts) if (cPrice(c) > third && cPrice(c) > credit) bad('res', `The contact ${c.n || ''} costs more than a third of the starting money, ${sc(third)}.`.replace('  ', ' '), 27);
 
   // Derived
@@ -301,7 +305,7 @@ function work(b, R = {}) {
 
   if (!b.name.trim()) hint('done', 'No name yet.', 27);
   return {S, bpUsed, net, have, exUsed, E, aSum, fSum, free, attr, aUsed, aHave, mast, mUsed, mHave, spUsed, spHave, price, skills, top, apt, aptUp, branches,
-    sUsed, sHave: POOL.skill[S.skill] + E.active * 2 + (human === 'skill' ? 4 : 0), kUsed, kHave, lUsed, lHave, un, edu, cash, third, credit, cPrice, cSum, cPay, gear, life, spent, left, keep,
+    sUsed, sHave: POOL.skill[S.skill] + E.active * 2 + (human === 'skill' ? 4 : 0), kUsed, kHave, lUsed, lHave, un, edu, cash, third, credit, cPrice, cSum, cPay, each, gear, life, spent, left, keep,
     health, init, move, special, race, issues};
 }
-if (typeof module !== 'undefined') module.exports = {work, blank, die, sc, RACES, ASSETS, FLAWS, SKILLS, POOL, WEAPONS, ARMOR, ATTR, ATTRNAME, CLASS, SCHOOLS, LEVELS, LIFE, MAGIC, BRANCHES};
+if (typeof module !== 'undefined') module.exports = {CLOTHES, work, blank, die, sc, RACES, ASSETS, FLAWS, SKILLS, POOL, WEAPONS, ARMOR, ATTR, ATTRNAME, CLASS, SCHOOLS, LEVELS, LIFE, MAGIC, BRANCHES};
