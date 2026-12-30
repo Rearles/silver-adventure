@@ -14,3 +14,6 @@ obj/
 Thumbs.db
 .idea/
 *.swp
+
+# Local Worker runs
+.wrangler/
