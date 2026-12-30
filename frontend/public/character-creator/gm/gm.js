@@ -1,6 +1,6 @@
 /* The GM's pages for the players' characters. The site hands this folder out only to the GM. */
 // Turns on the switch for "Choose for me". Set it when choose.js is there.
-const CHOOSE = false;
+const CHOOSE = true;
 // The names that the pages shared with the players' creator look for.
 let R = {}, story = {}, list = [], gone = [], rec = null, b = null, w = null, settings = null, players = [], notes = '', page = '', loaded = false;
 const locked = () => true, owner = () => nameFor(rec?.owner) || '';

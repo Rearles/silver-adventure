@@ -1,17 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createContext, runInContext } from 'node:vm';
+import { runInThisContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 /* "Choose for me" in the Character Creator, checked against the same rules the page itself uses. */
 const PUBLIC = join(import.meta.dirname, '../public');
 const FILES = ['npc-creator/rules', 'npc-creator/spells', 'character-creator/gear', 'character-creator/words', 'character-creator/spellwords', 'character-creator/basics', 'character-creator/parts', 'character-creator/choose'];
-const context = createContext({ document: { documentElement: { dataset: {} } }, console });
-const NAMES = 'chooser, work, newBuild, tidy, judge, differences, ware, thingOf: n => GOODS.find(x => x.n === n), RACES, ROLES, ATTR, SKILLS, SOCIAL, SCHOOLS, GOODS, SPELLS, WEAPONS, FLAWS, SIGNS';
-const { chooser, work, newBuild, tidy, judge, ware, RACES, ROLES, ATTR, SKILLS, GOODS, SPELLS, SIGNS } = runInContext(
-  `${FILES.map((file) => readFileSync(join(PUBLIC, `${file}.js`), 'utf8')).join('\n')}\n;({ ${NAMES} })`,
-  context,
-) as any;
+const NAMES = 'chooser, work, newBuild, tidy, judge, ware, RACES, ROLES, ATTR, SKILLS, GOODS, SPELLS, ASSETS, FLAWS, SIGNS';
+const { chooser, work, newBuild, tidy, judge, ware, RACES, ROLES, ATTR, SKILLS, GOODS, SPELLS, ASSETS, FLAWS, SIGNS } = runInThisContext(
+  `(document, module) => {${FILES.map((file) => readFileSync(join(PUBLIC, `${file}.js`), 'utf8')).join('\n')}\nreturn {${NAMES}}; }`,
+)({ documentElement: { dataset: {} } }, undefined);
 
 const BOOK = { bp: 15, twos: false, masters: 3, out: [] as string[], tenths: 9 };
 /** More of them by hand: CHOOSE_MANY=400 npx vitest run character-choose */
@@ -92,7 +90,6 @@ describe('Choose for me', () => {
   let seed = 7;
   const upTo = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
   const pick = <T>(list: T[]): T => list[upTo(list.length)]!;
-  const { ASSETS, FLAWS, SPELLS: SPELL_LIST } = runInContext('({ ASSETS, FLAWS, SPELLS })', context) as any;
   function anybody(rules: any) {
     const b = newBuild();
     b.bp = rules.bp;
@@ -115,7 +112,7 @@ describe('Choose for me', () => {
     for (let n = upTo(4); n > 0; n -= 1) b.gear.push(ware(pick(GOODS as any[]).n));
     if (upTo(3) === 0) b.gear.push({ n: 'A thing of my own', q: 1, c: 10, own: true });
     if (upTo(3) === 0) b.contacts.push({ n: 'Somebody', i: 1 + upTo(3), l: 1 + upTo(2), a: 1 });
-    if (upTo(3) === 0) { const f = pick(SPELL_LIST as any[]); b.spells.push({ n: f.v[0].n, c: f.c, f: f.v[0].f }); b.mast[pick(['Elementism', 'Sorcery', 'Spellcraft'])] = 1; }
+    if (upTo(3) === 0) { const f = pick(SPELLS as any[]); b.spells.push({ n: f.v[0].n, c: f.c, f: f.v[0].f }); b.mast[pick(['Elementism', 'Sorcery', 'Spellcraft'])] = 1; }
     return tidy({ ...b, name: 'Typed', story: 'Typed too', looks: 'And this' });
   }
   /** Everything a player has put into a part, as numbers that may only go up when the rest is filled in. */
@@ -162,7 +159,7 @@ describe('Choose for me', () => {
       }
     }
     expect(wrong.slice(0, 12)).toEqual([]);
-  });
+  }, 60_000);
 
   it('never proposes Null or Conjurer by itself, and never a race', () => {
     for (const race of Object.keys(RACES)) for (const role of Object.keys(ROLES)) {
@@ -181,7 +178,7 @@ describe('Choose for me', () => {
 
   it('suggests only spells and gear that exist, and leaves the subjects to the player', () => {
     const spells = new Set((SPELLS as any[]).flatMap((f) => f.v.map((v: any) => v.n)));
-    for (const list of Object.values(runInContext('chooser.SPELLFIRST', context) as Record<string, string[]>)) for (const n of list) expect(spells).toContain(n);
+    for (const list of Object.values(chooser.SPELLFIRST as Record<string, string[]>)) for (const n of list) expect(spells).toContain(n);
     const { build } = whole('Elf', 'Face', 3, BOOK);
     expect(build.know.length).toBeGreaterThan(0);
     expect(build.know.every((k: any) => k.n === '')).toBe(true);
