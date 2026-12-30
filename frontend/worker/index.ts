@@ -1,3 +1,4 @@
+import { STARTING_NATIONS } from './starting-nations';
 import { type Audience, type SharedKind, audienceFields, parentageFields } from '../src/app/models/audience';
 import type { DynastyEvent } from '../src/app/models/dynasty-event';
 import type { LoreDoc } from '../src/app/models/lore-doc';
@@ -141,7 +142,7 @@ const fileKey = (world: string, kind: WorldKind): string => `player-site/${world
 
 async function readList<T>(env: Env, world: string, kind: WorldKind): Promise<T[]> {
   const stored = await env.WORLD_BUCKET.get(fileKey(world, kind));
-  if (stored === null) return [];
+  if (stored === null) return (kind === 'nations' ? STARTING_NATIONS : []) as T[];
   return ((JSON.parse(await stored.text()) as Record<string, T[] | undefined>)[kind] ?? []) as T[];
 }
 

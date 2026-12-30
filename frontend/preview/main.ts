@@ -1,3 +1,4 @@
+import { STARTING_NATIONS } from '../worker/starting-nations';
 import worker from '../worker/index';
 import { fakeEnv } from '../worker/testing/fake-env';
 
@@ -5,11 +6,8 @@ import { fakeEnv } from '../worker/testing/fake-env';
  * Runs the real Worker code inside the page, with made-up people and an in-memory
  * store, so the site can be tried without hosting it. Everything resets on reload.
  */
-/** Filled in by build.mjs. */
-declare const NATIONS: { name: string; houses: string[] }[];
-const HOUSES = NATIONS.flatMap(({ name, houses }) => houses.map((house) => ({ house, nation: name })));
-/** The nth house, or the last one there is. */
-const inHouse = (n: number) => HOUSES[Math.min(n, HOUSES.length - 1)];
+const HOUSES = STARTING_NATIONS.flatMap(({ name, houses }) => houses.map((house) => ({ house, nation: name })));
+const inHouse = (n: number) => HOUSES[n];
 const PASSWORD = 'test-site';
 const { env } = fakeEnv({
   GM_PASSWORD: PASSWORD,
@@ -44,7 +42,6 @@ async function fill(): Promise<void> {
     ...more,
   });
   const couple = { parentIds: [], generation: 0 };
-  await call('/api/world/world/nations', token, { nations: NATIONS });
   await call('/api/world/world', token, {
     people: [
       person(1, 'bache-1141', { ...couple, spouseIds: ['p2'], silhouetteFlipped: true }),

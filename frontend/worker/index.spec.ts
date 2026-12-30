@@ -1,3 +1,4 @@
+import { STARTING_NATIONS } from './starting-nations';
 import { beforeEach, describe, expect, it } from 'vitest';
 import worker from './index';
 import { fakeEnv } from './testing/fake-env';
@@ -161,6 +162,7 @@ describe('the site API', () => {
   });
 
   it('keeps the list of houses for the GM', async () => {
+    expect((await call('/api/world/world/nations', gm)).body).toEqual({ nations: STARTING_NATIONS });
     const nations = [{ name: 'N', houses: ['A', 'UNHEARD-OF'] }];
     await call('/api/world/world/nations', gm, 'POST', { nations });
     expect((await call('/api/world/world/nations', gm)).body).toEqual({ nations });

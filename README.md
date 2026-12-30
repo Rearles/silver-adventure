@@ -68,7 +68,8 @@ deploys the production branch by itself after every push or merge to it.
 - It saves to the R2 bucket `age-of-aether-world-data`, in the folders `player-site/` and
   `_private/`. Files outside those belong to the site it replaced and are never read.
 - After the first deploy, sign in as `GM`, set each player's password under **Player
-  logins**, and add nations and houses under **Houses** or with **Import**.
+  logins**, and check the nations and houses under **Houses**. The list there starts from
+  `worker/starting-nations.ts` until the GM saves it.
 
 Changing `SESSION_SECRET` later signs everyone out and means setting every player's
 password again.
@@ -76,8 +77,7 @@ password again.
 ## Trying it without hosting
 
 `npm run build && node preview/build.mjs <folder>` makes a copy that runs the same
-Worker code inside the page, with test people. Add a file made with **Export** as a second
-argument to use its nations and houses.
+Worker code inside the page, with test people.
 
 ## Look
 

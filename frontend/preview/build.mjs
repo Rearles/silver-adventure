@@ -1,20 +1,16 @@
-/** Usage: npm run build && node preview/build.mjs <output folder> [backup file to take nations and houses from] */
+/** Usage: npm run build && node preview/build.mjs <output folder> */
 import { build } from 'esbuild';
 import { cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const here = import.meta.dirname;
 const out = process.argv[2];
-const { nations } = process.argv[3]
-  ? JSON.parse(await readFile(process.argv[3], 'utf8'))
-  : { nations: [{ name: 'Test Kingdom', houses: ['Test'] }] };
 await cp(join(here, '../dist/frontend/browser'), out, { recursive: true });
 await build({
   entryPoints: [join(here, 'main.ts')],
   outfile: join(out, 'preview.js'),
   bundle: true,
   format: 'esm',
-  define: { NATIONS: JSON.stringify(nations) },
   alias: { 'cloudflare:workers': join(here, '../worker/testing/cloudflare-workers.ts') },
 });
 const pictures = join(out, 'silhouettes');
