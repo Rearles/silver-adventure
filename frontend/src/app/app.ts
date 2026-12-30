@@ -29,9 +29,14 @@ import { TreeDataService } from './services/tree-data.service';
 import { VisibilityDialogService } from './services/visibility-dialog.service';
 import { ViewModeService } from './services/view-mode.service';
 
+/** The GM's private page for building NPCs. It opens only for the GM's own Claude account. */
+const NPC_CREATOR_URL = 'https://claude.ai/artifact/UAxLSW7RPTNRTiy8LQnFgx';
+
 /** `null` = closed; `{ id: null }` = adding; `{ id }` = editing that person. */
 interface FormTarget {
   id: string | null;
+  /** An NPC creator PDF to start the new person from. */
+  pdf?: File;
 }
 
 function postWorld(path: string, body: string, token: string): Promise<Response> {
@@ -140,6 +145,7 @@ export class App {
     () => this.datasets.some((data) => data.dirty()),
   );
 
+  readonly npcCreatorUrl = NPC_CREATOR_URL;
   readonly formTarget = signal<FormTarget | null>(null);
   readonly dossierPersonId = signal<string | null>(null);
   readonly statusMessage = signal<string | null>(null);
@@ -277,7 +283,7 @@ export class App {
       }
 
       this.datasets.forEach((data, i) => data.markSaved(saved[i]));
-      this.statusMessage.set('Saved. Players can see it now.');
+      this.statusMessage.set('Saved. Hidden things stay hidden.');
     } catch (cause) {
       this.statusMessage.set(cause instanceof Error ? `Save failed: ${cause.message}` : 'Save failed.');
     }
@@ -293,6 +299,30 @@ export class App {
     const everything = Object.assign({}, ...this.datasets.map((data) => JSON.parse(data.serialize())));
     downloadTextFile('family-trees-backup.json', `${JSON.stringify(everything, null, 2)}\n`);
     this.statusMessage.set('Downloaded a backup of everything.');
+  }
+
+  /** Tells the GM what is left to do, since a new person is not kept until Save. */
+  onPersonSaved(id: string): void {
+    if (this.formTarget()?.id !== null) return;
+    const person = this.treeData.personById(id);
+    if (person === undefined) return;
+    const hidden = person.visibility === 'hidden' && person.visibleTo === undefined;
+    this.statusMessage.set(
+      `Added ${person.name}${hidden ? ', hidden from all players' : ''}. Press Save to keep them.`,
+    );
+  }
+
+  /** An NPC creator PDF adds one person. Any other file is taken as a backup. */
+  async onImport(field: HTMLInputElement): Promise<void> {
+    const file = field.files?.[0];
+    if (file !== undefined && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name))) {
+      field.value = '';
+      this.dossierPersonId.set(null);
+      this.statusMessage.set(null);
+      this.formTarget.set({ id: null, pdf: file });
+      return;
+    }
+    await this.onImportBackup(field);
   }
 
   /** Replaces only what the file contains, and only on this screen until the GM saves. */

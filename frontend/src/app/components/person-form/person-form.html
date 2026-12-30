@@ -5,6 +5,16 @@
   </header>
 
   <div class="form-body">
+    @if (!isEditing()) {
+      <div class="from-pdf">
+        <button type="button" class="btn" (click)="pdfFile.click()">Fill in from an NPC creator PDF</button>
+        <input #pdfFile type="file" accept=".pdf,application/pdf" hidden (change)="onChoosePdf(pdfFile)" />
+        @if (pdfMessage(); as text) {
+          <p class="hint" role="status">{{ text }}</p>
+        }
+      </div>
+    }
+
     <div class="row">
       <div class="field grow">
         <label for="pf-name">Name *</label>

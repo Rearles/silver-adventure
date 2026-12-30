@@ -37,6 +37,9 @@ npm run build          # production build
   logins**. Changing a password or removing a player ends their sessions at once.
 - Houses belong to nations. The GM keeps the list under **Houses**, and people, filters and
   event tags pick from it. Players see a house only once they can see someone in it.
+- **+ Person** can be filled in from a PDF made by the NPC creator, and **Import** takes
+  such a PDF too. The new person starts hidden, and the stats and notes go into the GM notes,
+  which are never sent to players. The PDF is read in the browser and isn't uploaded.
 - **Export** downloads everything as one file, and **Import** loads such a file as unsaved
   edits. A file with only some of the lists replaces only those.
 - Each person has a biography that everyone knows, plus an optional version for each

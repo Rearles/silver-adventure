@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { SILHOUETTES, silhouetteUrl } from './models/silhouettes';
 import { SessionService } from './services/session.service';
+import { TreeDataService } from './services/tree-data.service';
 import { ViewModeService } from './services/view-mode.service';
 
 /**
@@ -526,6 +527,58 @@ describe('App', () => {
     expect(root.querySelector('app-filter-bar')?.textContent).toContain('House Fresh');
     expect(root.querySelector('app-tree-view')?.textContent).toContain('House Renamed');
     expect(app.dirty()).toBe(true);
+  });
+
+  it('links to the NPC creator for the GM only', async () => {
+    const fixture = await createApp();
+    const links = () => fixture.nativeElement.querySelectorAll('a[href*="claude.ai/artifact"]').length;
+    expect(links()).toBe(1);
+    TestBed.inject(SessionService).set({ token: 'ann', role: 'player', name: 'Ann', playerId: 'ann' } as never);
+    await settle(fixture);
+    expect(links()).toBe(0);
+  });
+
+  it('adds a person from an NPC creator PDF, hidden, and leaves everyone else alone', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const app = fixture.componentInstance;
+    const treeData = TestBed.inject(TreeDataService);
+    const before = structuredClone(treeData.gmPeople());
+    const npc = { v: 1, home: 'House HouseA, NationA', build: { name: 'New person', notes: 'For the GM', attr: {} } };
+    const data = [...JSON.stringify(npc)].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+    const choose = async (info: string) => {
+      const pdf =
+        '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+        `3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj\n4 0 obj<<${info}>>endobj\n` +
+        'trailer<</Size 5/Root 1 0 R/Info 4 0 R>>\n%%EOF';
+      const file = new File([pdf], 'npc.pdf', { type: 'application/pdf' });
+      await app.onImport({ files: [file], value: '' } as unknown as HTMLInputElement);
+      await vi.waitFor(async () => {
+        await settle(fixture);
+        expect(root.querySelector('.from-pdf .hint')?.textContent).toMatch(/Filled in|holds no NPC/);
+      }, 5000);
+    };
+
+    await choose('/Title(x)');
+    expect(root.querySelector('.from-pdf .hint')?.textContent).toContain('holds no NPC');
+    app.onCloseForm();
+    await settle(fixture);
+    await choose(`/AetherNPC<feff${data}>`);
+    expect(treeData.gmPeople()).toEqual(before);
+
+    root.querySelector('app-person-form form')!.dispatchEvent(new Event('submit'));
+    await settle(fixture);
+    const people = treeData.gmPeople();
+    expect(people.slice(0, -1)).toEqual(before);
+    expect(people.at(-1)).toMatchObject({
+      name: 'New person',
+      house: 'HouseA',
+      nation: 'NationA',
+      visibility: 'hidden',
+      gmNotes: { notes: 'For the GM' },
+    });
+    expect(people.at(-1)?.notes).toBeUndefined();
+    expect(app.statusMessage()).toContain('hidden from all players');
   });
 
   it('counts people in the same words whatever is selected', async () => {
