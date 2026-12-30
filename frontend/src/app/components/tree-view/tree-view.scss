@@ -13,17 +13,14 @@
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border-radius: var(--radius);
   background-color: var(--bg-raised);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-panel);
 }
 
 .zoom-btn {
   min-width: 28px;
   height: 28px;
   border: none;
-  border-radius: 5px;
   background: transparent;
   color: var(--text);
   font-size: 15px;
@@ -31,7 +28,7 @@
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background-color: rgba(127, 127, 127, 0.18);
+    background-color: var(--panel-2);
   }
 
   &:disabled {
@@ -44,8 +41,6 @@
   min-width: unset;
   padding: 0 8px;
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .zoom-level {
@@ -91,19 +86,14 @@
 }
 
 .link-parent {
-  stroke: #5c584d;
+  stroke: var(--border-strong);
 }
 
-/* Marriage lines are gold, as in the prototype — the one relationship type that
-   reads at a glance across the whole chart. */
 .link-spouse {
-  stroke: var(--gold);
+  stroke: var(--accent);
   stroke-width: 2;
 }
 
-/* Rumoured parentage: same stroke as a normal parent line but dashed, matching
-   the prototype. The card carries the explanatory note. Absent from the player
-   projection entirely, so this only ever renders in GM View. */
 .link-rumoured {
   stroke-dasharray: 4 4;
 }
@@ -112,8 +102,6 @@
   position: absolute;
   left: 0;
   font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.11em;
   color: var(--text-faint);
   pointer-events: none;
   user-select: none;

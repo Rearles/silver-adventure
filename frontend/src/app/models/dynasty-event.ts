@@ -54,7 +54,7 @@ export interface DynastyEvent {
   houses: string[];
   /**
    * Same meaning as on `Person`: a secret war or hidden coronation drops out
-   * of Player Preview the same way a secret person does.
+   * of Player View the same way a secret person does.
    */
   visibility: Visibility;
 }

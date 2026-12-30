@@ -3,7 +3,7 @@
     @if (eyebrow(); as label) {
       <div class="eyebrow">{{ label }}</div>
     }
-    <h1>{{ ledgerTitle() }}</h1>
+    <h1>{{ pageTitle() }}</h1>
   </div>
 
   <div class="header-actions">
@@ -24,7 +24,6 @@
     }
 
     <button type="button" class="btn lore-toggle" [attr.aria-pressed]="showLore()" (click)="onToggleLore()">
-      <lucide-icon [img]="BookOpenIcon" [size]="15" />
       Lore
     </button>
 
@@ -49,7 +48,7 @@
 
 @if (loadError(); as message) {
   <p class="status-bar error">
-    Could not load the world: {{ message }}. Run <code>npm run sync-data</code> and reload.
+    Could not load: {{ message }}
   </p>
 }
 
@@ -95,7 +94,7 @@
 
   @if (dossierPersonId(); as personId) {
     <div class="overlay" (click)="onCloseDossier()"></div>
-    <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="GM dossier">
+    <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="GM notes">
       <app-gm-dossier [personId]="personId" (closed)="onCloseDossier()" />
     </aside>
   }

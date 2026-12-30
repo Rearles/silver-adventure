@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { BookOpen, Eye, EyeOff, LucideAngularModule, Pencil, Plus, Trash2, X } from 'lucide-angular';
+import { Eye, EyeOff, LucideAngularModule, Pencil, Plus, Trash2, X } from 'lucide-angular';
 import { LORE_DOC_TYPES, type LoreDoc, type LoreDocType } from '../../models/lore-doc';
 import type { Visibility } from '../../models/person';
 import { LoreDataService } from '../../services/lore-data.service';
@@ -42,7 +42,6 @@ export class LoreLibrary {
   private readonly viewMode = inject(ViewModeService);
   private readonly formBuilder = inject(FormBuilder);
 
-  readonly BookOpenIcon = BookOpen;
   readonly CloseIcon = X;
   readonly PlusIcon = Plus;
   readonly PencilIcon = Pencil;

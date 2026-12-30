@@ -62,7 +62,7 @@ export class ViewModeService {
    *
    * Leaving GM View clears selection and highlights: they may point at people or
    * events that do not exist in the player projection, and carrying a stale
-   * reference into Player Preview is exactly the kind of leak this app exists to
+   * reference into Player View is exactly the kind of leak this app exists to
    * prevent.
    */
   async setMode(mode: ViewMode): Promise<void> {

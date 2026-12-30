@@ -1,53 +1,41 @@
-/* Dynasty Tracker — global tokens and resets.
- *
- * Palette ported from the reference prototype: a warm near-black ground with
- * parchment cards, antique gold for headings and marriage lines, deep red for GM
- * View and dark green for Player Preview. Person cards are light-on-dark, so a
- * chart projected in a dim room reads like a printed genealogy rather than a
- * glowing dashboard.
- */
+/* Deliberately plain: browser fonts, black on white, grey borders.
+ * This is a placeholder until a visual direction is chosen. Change the values
+ * in :root (and add fonts or textures here) and the whole site follows. */
 
 :root {
-  --bg: #16140f;
-  --bg-raised: #1c1913;
-  --panel: #201d18;
-  --panel-2: #2a271f;
-  --border: #2a271f;
-  --border-strong: #3a362f;
+  --bg: #ffffff;
+  --bg-raised: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #eeeeee;
+  --border: #cccccc;
+  --border-strong: #888888;
 
-  /* Parchment — the card surface, and the body text colour on the dark ground. */
-  --parchment: #ece2c6;
-  --ink: #2a2117;
+  /* Person cards. */
+  --card: #ffffff;
+  --card-text: #000000;
 
-  --text: #ece2c6;
-  --text-muted: #a39c8a;
-  --text-faint: #8a8272;
+  --text: #000000;
+  --text-muted: #333333;
+  --text-faint: #595959;
 
-  --gold: #b08d3e;
-  --gold-soft: rgba(176, 141, 62, 0.16);
+  --accent: #000000;
+  --accent-soft: #eeeeee;
 
-  /* Mode colours: GM red, player green. */
-  --gm: #7a2634;
-  --player: #2f3e33;
-  --player-line: #4a8577;
+  /* Filled buttons, and the view toggle in each mode. */
+  --primary: #333333;
+  --on-primary: #ffffff;
+  --player: #333333;
+  --player-line: #888888;
 
-  /* Redaction and secret-plot accents. */
-  --redacted-border: #55503f;
-  --redacted-ink: #8a8272;
-  --secret: #c17a8c;
-  --inlaw-note: #7a5b3f;
+  /* People and events hidden from players (GM view only). */
+  --hidden-border: #888888;
+  --hidden-text: #595959;
 
-  --radius: 6px;
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35);
-  --shadow-panel: 0 8px 30px rgba(0, 0, 0, 0.55);
+  --warn: #b00020;
+  --note: #595959;
 
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  --font-mono: monospace;
 }
-
-/* The redaction hatch lives in src/styles/_shared.scss, because component
-   stylesheets compile in isolation and cannot reach a mixin defined here. */
 
 * {
   box-sizing: border-box;
@@ -63,27 +51,15 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font);
   font-size: 14px;
   line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
 }
 
 h1,
 h2,
 h3,
 h4 {
-  font-family: var(--font-display);
-  font-weight: 600;
   margin: 0;
-}
-
-/* The small uppercase gold line that sits above a title. */
-.eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--gold);
 }
 
 button {
@@ -99,19 +75,13 @@ textarea {
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
   padding: 6px 8px;
   width: 100%;
+}
 
-  &:focus-visible {
-    outline: 2px solid var(--gold);
-    outline-offset: 1px;
-  }
-
-  &::placeholder {
-    color: var(--text-faint);
-    opacity: 0.7;
-  }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 textarea {
@@ -119,69 +89,53 @@ textarea {
   min-height: 68px;
 }
 
-/* ── Shared primitives ──────────────────────────────────────────────────── */
+/* Shared pieces */
 
-.btn {
+.eyebrow {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.btn,
+.chip-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   background: transparent;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  color: var(--text-muted);
+  color: var(--text);
   padding: 5px 10px;
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 
   &:hover:not(:disabled) {
-    border-color: var(--gold);
-    color: var(--text);
+    background: var(--panel-2);
   }
 
   &:disabled {
-    opacity: 0.4;
+    opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  &.btn-primary {
-    background: var(--gm);
-    border-color: var(--gm);
-    color: var(--parchment);
-
-    &:hover:not(:disabled) {
-      color: var(--parchment);
-    }
-  }
-
-  &.btn-danger:hover:not(:disabled) {
-    border-color: var(--gm);
-    color: var(--secret);
-  }
-
-  &.btn-sm {
-    padding: 3px 7px;
-    font-size: 11px;
   }
 }
 
-/* Chip-style option button, used by the filter bar. */
-.chip-btn {
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  color: var(--text-muted);
-  padding: 5px 10px;
-  border-radius: 4px;
+.btn.btn-sm {
+  padding: 3px 7px;
   font-size: 12px;
+}
 
-  &:hover {
-    border-color: var(--gold);
-  }
+.btn.btn-primary,
+.chip-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 
-  &.active {
-    background: var(--gm);
-    border-color: var(--gm);
-    color: var(--parchment);
+  &:hover:not(:disabled) {
+    background: var(--primary);
   }
+}
+
+.btn.btn-danger {
+  color: var(--warn);
 }
 
 .field {
@@ -191,46 +145,24 @@ textarea {
   min-width: 0;
 
   > label {
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 12px;
     color: var(--text-faint);
   }
 }
 
 .error-text {
-  color: var(--secret);
+  color: var(--warn);
   font-size: 12px;
 }
 
 .empty-state {
   color: var(--text-faint);
-  font-style: italic;
   padding: 24px;
   text-align: center;
 }
 
-/* Lucide icons render as inline SVG; keep them aligned with adjacent text. */
 lucide-icon,
 lucide-angular {
   display: inline-flex;
   align-items: center;
-}
-
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 5px;
-
-  &:hover {
-    background: #4a463d;
-  }
 }

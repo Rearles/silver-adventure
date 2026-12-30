@@ -22,60 +22,60 @@ describe('ViewModeService filter', () => {
   });
 
   it('jumpToNation replaces the whole selection, clearing any selected houses', () => {
-    viewMode.jumpToHouse('Milltree');
-    viewMode.jumpToNation('Asha');
+    viewMode.jumpToHouse('HouseD');
+    viewMode.jumpToNation('NationC');
 
-    expect(viewMode.filter()).toEqual({ nations: ['Asha'], houses: [] });
+    expect(viewMode.filter()).toEqual({ nations: ['NationC'], houses: [] });
   });
 
   it('jumpToHouse replaces the whole selection, clearing any selected nations', () => {
-    viewMode.jumpToNation('Asha');
-    viewMode.jumpToHouse('Milltree');
+    viewMode.jumpToNation('NationC');
+    viewMode.jumpToHouse('HouseD');
 
-    expect(viewMode.filter()).toEqual({ nations: [], houses: ['Milltree'] });
+    expect(viewMode.filter()).toEqual({ nations: [], houses: ['HouseD'] });
   });
 
   it('jumpToNation(null) and jumpToHouse(null) both fully clear the filter', () => {
-    viewMode.jumpToNation('Asha');
-    viewMode.toggleHouse('Milltree');
+    viewMode.jumpToNation('NationC');
+    viewMode.toggleHouse('HouseD');
     viewMode.jumpToNation(null);
     expect(viewMode.filter()).toEqual({ nations: [], houses: [] });
 
-    viewMode.jumpToNation('Asha');
-    viewMode.toggleHouse('Milltree');
+    viewMode.jumpToNation('NationC');
+    viewMode.toggleHouse('HouseD');
     viewMode.jumpToHouse(null);
     expect(viewMode.filter()).toEqual({ nations: [], houses: [] });
   });
 
   it('toggleNation adds to the current selection without clearing houses — this is "combine"', () => {
-    viewMode.jumpToHouse('Milltree');
-    viewMode.toggleNation('Asha');
+    viewMode.jumpToHouse('HouseD');
+    viewMode.toggleNation('NationC');
 
-    expect(viewMode.filter()).toEqual({ nations: ['Asha'], houses: ['Milltree'] });
+    expect(viewMode.filter()).toEqual({ nations: ['NationC'], houses: ['HouseD'] });
   });
 
   it('toggleNation/toggleHouse can build a multi-nation, multi-house combined selection', () => {
-    viewMode.toggleNation('Asha');
-    viewMode.toggleNation('Ethos');
-    viewMode.toggleHouse('Milltree');
-    viewMode.toggleHouse('Sparrow');
+    viewMode.toggleNation('NationC');
+    viewMode.toggleNation('NationD');
+    viewMode.toggleHouse('HouseD');
+    viewMode.toggleHouse('HouseE');
 
     expect(viewMode.filter()).toEqual({
-      nations: ['Asha', 'Ethos'],
-      houses: ['Milltree', 'Sparrow'],
+      nations: ['NationC', 'NationD'],
+      houses: ['HouseD', 'HouseE'],
     });
   });
 
   it('toggling an already-selected nation removes it again', () => {
-    viewMode.toggleNation('Asha');
-    viewMode.toggleNation('Asha');
+    viewMode.toggleNation('NationC');
+    viewMode.toggleNation('NationC');
 
     expect(viewMode.filter()).toEqual({ nations: [], houses: [] });
   });
 
   it('clearFilter resets both nations and houses', () => {
-    viewMode.toggleNation('Asha');
-    viewMode.toggleHouse('Milltree');
+    viewMode.toggleNation('NationC');
+    viewMode.toggleHouse('HouseD');
     viewMode.clearFilter();
 
     expect(viewMode.filter()).toEqual({ nations: [], houses: [] });

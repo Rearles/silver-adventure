@@ -55,7 +55,7 @@
     @if (isFiltered()) {
       <span class="count-core">{{ coreCount() }} in focus</span>
       @if (adjacentCount() > 0) {
-        <span class="count-adjacent">+ {{ adjacentCount() }} married in or blood-linked</span>
+        <span class="count-adjacent">+ {{ adjacentCount() }} related from outside</span>
       }
     } @else {
       <span class="count-core">{{ totalCount() }} people</span>

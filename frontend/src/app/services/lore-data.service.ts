@@ -77,6 +77,11 @@ export class LoreDataService {
         cache: 'no-store',
         headers: this.authHeaders(),
       });
+      if (response.status === 401) {
+        // The held session expired. Drop it and load what a visitor may see.
+        this.session.clear();
+        return await this.load(world, discardLocalEdits);
+      }
       if (!response.ok) {
         throw new Error(`/api/world/${world}/lore responded ${response.status}`);
       }
@@ -183,7 +188,7 @@ export class LoreDataService {
   }
 
   private draftKey(world: string): string {
-    return `dynasty-tracker:lore:${world}`;
+    return `player-site:lore:${world}`;
   }
 
   private readDraft(world: string): LoreDoc[] | null {

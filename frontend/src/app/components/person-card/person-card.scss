@@ -1,5 +1,3 @@
-@use '../../../styles/shared' as shared;
-
 :host {
   display: block;
   position: relative;
@@ -7,39 +5,30 @@
   height: 100%;
 }
 
-/* Raise the hovered card above its neighbours so the controls sitting inside its
-   top-right corner are never clipped by an adjacent node. */
 :host(:hover),
 :host(:focus-within) {
   z-index: 10;
 }
 
 .card-body {
-  --house: #8a8272;
+  --house: var(--border-strong);
 
   position: relative;
   height: 100%;
   padding: 10px 12px;
-  border-radius: var(--radius);
-  background: var(--parchment);
+  background: var(--card);
   border: 2px solid var(--house);
-  color: var(--ink);
-  box-shadow: var(--shadow-card);
+  color: var(--card-text);
   overflow: hidden;
-  transition: box-shadow 0.12s, transform 0.12s, opacity 0.15s;
-
-  &:hover {
-    transform: translateY(-1px);
-  }
 
   &:focus-visible {
-    outline: 2px solid var(--gold);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 }
 
 .name {
-  font-family: var(--font-display);
+  font-family: inherit;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.15;
@@ -70,7 +59,6 @@
 .house-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
   background: var(--house);
   flex: 0 0 auto;
 }
@@ -93,64 +81,46 @@
 }
 
 .note-inlaw {
-  color: var(--inlaw-note);
+  color: var(--note);
 }
 
 .note-parentage {
-  color: #9c4a5f;
+  color: var(--warn);
 }
 
 .note-redacted {
-  color: var(--redacted-ink);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  color: var(--hidden-text);
 }
 
-/* ── Adjacent tier: married in from another house, rendered secondary ────── */
 :host(.is-adjacent) .card-body {
   opacity: 0.55;
-  box-shadow: none;
 }
 
-/* ── Hidden record: redacted treatment, GM View only ────────────────────── */
 :host(.is-hidden-record) .card-body {
-  @include shared.redacted-hatch;
-
   background-color: var(--panel);
-  border: 1px dashed var(--redacted-border);
-  color: var(--redacted-ink);
-  box-shadow: none;
-  /* The dashed border is 1px where a normal card is 2px; pad to compensate so
-     the text does not shift by a pixel between states. */
-  padding: 11px 13px;
+  border: 1px dashed var(--hidden-border);
+  color: var(--hidden-text);
+    padding: 11px 13px;
 
   .house-dot {
     opacity: 0.5;
   }
 }
 
-/* ── Selection, event highlight, and event dimming ──────────────────────── */
 :host(.is-selected) .card-body {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px var(--gold-soft), var(--shadow-card);
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
 }
 
 :host(.is-highlighted) .card-body {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(176, 141, 62, 0.35);
+  border-color: var(--accent);
+  outline: 3px solid var(--accent);
 }
 
-/* An event is selected and this person is not involved in it. */
 :host(.is-dimmed) .card-body {
   opacity: 0.4;
-  box-shadow: none;
 }
 
-/* ── GM controls ─────────────────────────────────────────────────────────
-   Revealed on hover/focus rather than always shown: four controls would eat the
-   width the name needs, and the card already states its hidden / concealed-
-   parentage status in words below. On reveal they overlay the name's right end
-   behind a wash of the card colour, so nothing reflows. */
 .gm-controls {
   position: absolute;
   top: 4px;
@@ -159,11 +129,9 @@
   gap: 3px;
   z-index: 2;
   padding: 2px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--parchment) 88%, transparent);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s;
 }
 
 :host(:hover) .gm-controls,
@@ -182,22 +150,19 @@
   justify-content: center;
   background: rgba(0, 0, 0, 0.1);
   border: none;
-  border-radius: 4px;
   padding: 3px;
   color: inherit;
-  transition: background 0.12s;
 
   &:hover {
     background: rgba(0, 0, 0, 0.22);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--gold);
+    outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
 }
 
-/* On a redacted card the controls sit on a dark ground, so invert the wash. */
 :host(.is-hidden-record) .icon-btn {
   background: rgba(255, 255, 255, 0.08);
 

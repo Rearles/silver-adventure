@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 
-const STORAGE_KEY = 'dynasty-tracker:session-token';
+const STORAGE_KEY = 'player-site:session-token';
 
 /**
  * Holds the GM's session token (see frontend/worker/auth.ts for how it's

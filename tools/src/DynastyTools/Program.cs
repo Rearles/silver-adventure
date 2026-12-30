@@ -362,7 +362,7 @@ public static class Program
 
             BULK-EDIT
               dynasty-tools bulk-edit --world ../data/world.json
-                                      --where house=Valcrest --set visibility=hidden
+                                      --where house=HouseC --set visibility=hidden
                                       [--id p1 --id p2] [--all] [--dry-run]
 
               --where accepts: house, nation, tag, generation, visibility

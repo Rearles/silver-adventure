@@ -36,6 +36,17 @@ async function isAuthenticated(request: Request, env: Env): Promise<boolean> {
   return token !== '' && (await verifySessionToken(token, env));
 }
 
+/**
+ * Error for a read that carries a token which is no longer valid, or null.
+ *
+ * Without this, an expired GM session would silently receive the player view, and
+ * saving that would erase everything hidden from players.
+ */
+async function rejectStaleToken(request: Request, env: Env): Promise<Response | null> {
+  if (request.headers.get('Authorization') === null) return null;
+  return (await isAuthenticated(request, env)) ? null : jsonError(401, 'session expired');
+}
+
 async function readR2Json<T>(env: Env, key: string): Promise<T | null> {
   const object = await env.WORLD_BUCKET.get(key);
   if (object === null) return null;
@@ -54,6 +65,8 @@ async function readR2Json<T>(env: Env, key: string): Promise<T | null> {
  * client-side view toggle is UX on top of it, not the enforcement point.
  */
 async function readPeople(request: Request, env: Env, world: string): Promise<Response> {
+  const stale = await rejectStaleToken(request, env);
+  if (stale !== null) return stale;
   const people = (await readR2Json<WorldPeopleFile>(env, peopleKey(world)))?.people ?? [];
   if (await isAuthenticated(request, env)) {
     return new Response(JSON.stringify({ people }), { status: 200, headers: JSON_HEADERS });
@@ -64,6 +77,8 @@ async function readPeople(request: Request, env: Env, world: string): Promise<Re
 
 /** GET /api/world/:world/events — same GM-vs-player split as readPeople, via toPlayerEvents. */
 async function readEvents(request: Request, env: Env, world: string): Promise<Response> {
+  const stale = await rejectStaleToken(request, env);
+  if (stale !== null) return stale;
   const events = (await readR2Json<WorldEventsFile>(env, eventsKey(world)))?.events ?? [];
   if (await isAuthenticated(request, env)) {
     return new Response(JSON.stringify({ events }), { status: 200, headers: JSON_HEADERS });
@@ -77,6 +92,8 @@ async function readEvents(request: Request, env: Env, world: string): Promise<Re
 
 /** GET /api/world/:world/lore — same GM-vs-player split, via toPlayerLore. Needs both people and events, to scrub cross-references to either. */
 async function readLore(request: Request, env: Env, world: string): Promise<Response> {
+  const stale = await rejectStaleToken(request, env);
+  if (stale !== null) return stale;
   const lore = (await readR2Json<WorldLoreFile>(env, loreKey(world)))?.lore ?? [];
   if (await isAuthenticated(request, env)) {
     return new Response(JSON.stringify({ lore }), { status: 200, headers: JSON_HEADERS });
@@ -177,7 +194,7 @@ async function playerFilteredBroadcast(kind: WorldKind, parsed: unknown, env: En
 }
 
 /**
- * Worker entry point for the "age-of-aether-campaign" live API. Route bodies
+ * Worker entry point for the live API. Route bodies
  * are filled in across plan steps:
  *  - GET  /api/world/:world           — read people from R2 (public read, GM-vs-player projected) [done]
  *  - GET  /api/world/:world/events    — read events from R2 (public read, GM-vs-player projected) [done]

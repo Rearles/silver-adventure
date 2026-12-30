@@ -8,11 +8,7 @@ import type { FilteredPerson, FilterTier } from './projection';
  * reasoned about on its own. The renderer just draws what this returns.
  */
 
-/**
- * Card metrics follow the reference prototype's proportions, widened from its
- * 168px because this app puts four GM controls on a card where the prototype had
- * two — at 168px names like "Yseult Thornwood" truncated.
- */
+/** Card size. Wide enough for a long name beside the four GM controls. */
 export const CARD_WIDTH = 196;
 /** Tall enough for name, title, house row, and one GM-only note line. */
 export const CARD_HEIGHT = 96;

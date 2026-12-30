@@ -1,7 +1,7 @@
 import type { Visibility } from './person';
 
 /**
- * `organization` pages are Houses/Nations/factions — the "House of Milltree"
+ * `organization` pages are Houses/Nations/factions — the "HouseD"
  * style article the hover-preview screenshot is modelled on. `topic` pages
  * are everything else with no existing record of its own: a war, a fire, a
  * famine, a kidnapping. Both shapes are otherwise identical (single markdown

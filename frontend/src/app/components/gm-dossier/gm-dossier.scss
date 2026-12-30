@@ -6,7 +6,7 @@
 }
 
 .dossier {
-  --house: #8a8272;
+  --house: var(--border-strong);
 
   display: flex;
   flex-direction: column;
@@ -28,12 +28,9 @@
   }
 }
 
-/* Deep red, matching GM View — this material is never player-facing. */
 .gm-tag {
   font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--gm);
+  color: var(--primary);
   font-weight: 600;
 }
 
@@ -49,7 +46,6 @@
 .house-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
   background: var(--house);
   flex: 0 0 auto;
 }
@@ -93,15 +89,12 @@
   }
 }
 
-/* Gold uppercase label with a lucide mark, as in the prototype. */
 .section-label {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--accent);
   margin-bottom: 8px;
 }
 
@@ -111,14 +104,13 @@
   color: var(--text-faint);
 }
 
-/* Plot secrets get the pink accent that marks secret material throughout. */
 .section-secret {
   .section-label {
-    color: var(--secret);
+    color: var(--warn);
   }
 
   textarea {
-    border-color: rgba(193, 122, 140, 0.4);
+    border-color: var(--border-strong);
   }
 }
 
@@ -126,7 +118,6 @@
   margin: 4px 0 0;
   font-size: 11px;
   color: var(--text-faint);
-  font-style: italic;
 }
 
 .dossier-footer {
@@ -144,7 +135,5 @@
 
 .dirty-flag {
   font-size: 11px;
-  color: var(--gold);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  color: var(--accent);
 }

@@ -6,7 +6,7 @@ import {
   type AbstractControl,
   type ValidationErrors,
 } from '@angular/forms';
-import { Eye, EyeOff, LucideAngularModule, Pencil, Trash2, type LucideIconData } from 'lucide-angular';
+import { Eye, EyeOff, LucideAngularModule, Pencil, Trash2 } from 'lucide-angular';
 import { DatePicker, type DatePartsValue } from '../date-picker/date-picker';
 import { WikiText } from '../wiki-text/wiki-text';
 import {
@@ -19,7 +19,6 @@ import { collectHouses } from '../../models/projection';
 import { TimelineDataService } from '../../services/timeline-data.service';
 import { TreeDataService } from '../../services/tree-data.service';
 import { ViewModeService } from '../../services/view-mode.service';
-import { eventColor, eventIcon } from './event-visuals';
 
 interface EraGroup {
   era: string;
@@ -77,16 +76,8 @@ export class TimelineView {
   readonly TrashIcon = Trash2;
   readonly EditIcon = Pencil;
 
-  iconFor(type: DynastyEventType): LucideIconData {
-    return eventIcon(type);
-  }
-
   /** Distinguishes "no events exist yet" from "filters matched none". */
   readonly worldIsEmpty = computed<boolean>(() => this.timelineData.gmEvents().length === 0);
-
-  colorFor(type: DynastyEventType): string {
-    return eventColor(type);
-  }
 
   readonly isGmView = this.viewMode.isGmView;
   readonly selectedEventId = this.viewMode.selectedEventId;

@@ -9,19 +9,17 @@
   text-align: left;
   background: var(--panel);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
   padding: 6px 9px;
   font-size: 13px;
-  font-family: var(--font);
+  font-family: inherit;
   color: var(--text);
 
   &:hover {
-    border-color: var(--gold);
+    border-color: var(--accent);
   }
 
   &.is-unset {
     color: var(--text-faint);
-    font-style: italic;
   }
 }
 
@@ -37,8 +35,6 @@
   padding: 10px;
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-panel);
 }
 
 .nav {
@@ -56,11 +52,10 @@
   height: 22px;
   background: transparent;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
   color: var(--text-faint);
 
   &:hover:not(:disabled) {
-    border-color: var(--gold);
+    border-color: var(--accent);
     color: var(--text);
   }
 
@@ -76,7 +71,6 @@
   padding: 3px 4px;
   background: var(--panel);
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
   color: var(--text);
 }
 
@@ -88,7 +82,6 @@
   padding: 3px 4px;
   background: var(--panel);
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
   color: var(--text);
 }
 
@@ -97,7 +90,6 @@
   padding: 10px 2px;
   font-size: 12px;
   color: var(--text-faint);
-  font-style: italic;
 }
 
 .grid {
@@ -124,15 +116,14 @@
   font-variant-numeric: tabular-nums;
   background: none;
   border: 1px solid transparent;
-  border-radius: 4px;
   color: var(--text);
 
   &:hover {
-    border-color: var(--gold);
+    border-color: var(--accent);
   }
 
   &.is-selected {
-    background: var(--gold);
+    background: var(--accent);
     color: var(--bg);
   }
 }

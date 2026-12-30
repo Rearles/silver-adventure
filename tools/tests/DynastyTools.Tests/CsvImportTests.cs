@@ -19,7 +19,7 @@ public class CsvParserTests
     [Fact]
     public void HandlesQuotedFieldsContainingCommas()
     {
-        var rows = CsvParser.ParseRows("name,notes\nRowan,\"Twice married, twice crowned\"\n");
+        var rows = CsvParser.ParseRows("name,notes\nPersonA,\"Twice married, twice crowned\"\n");
 
         Assert.Equal("Twice married, twice crowned", rows[1][1]);
     }
@@ -35,7 +35,7 @@ public class CsvParserTests
     [Fact]
     public void HandlesNewlinesInsideQuotedFields()
     {
-        var rows = CsvParser.ParseRows("name,notes\nRowan,\"line one\nline two\"\n");
+        var rows = CsvParser.ParseRows("name,notes\nPersonA,\"line one\nline two\"\n");
 
         Assert.Equal(2, rows.Count);
         Assert.Equal("line one\nline two", rows[1][1]);
@@ -70,7 +70,7 @@ public class CsvParserTests
     [Fact]
     public void StripsAUtf8ByteOrderMarkFromTheFirstHeader()
     {
-        var rows = CsvParser.ParseRows("﻿name,house\nRowan,Valcrest\n");
+        var rows = CsvParser.ParseRows("﻿name,house\nPersonA,HouseC\n");
 
         Assert.Equal("name", rows[0][0]);
     }
@@ -78,11 +78,11 @@ public class CsvParserTests
     [Fact]
     public void ParseRecordsKeysColumnsCaseInsensitively()
     {
-        var records = CsvParser.ParseRecords("Name,House\nRowan,Valcrest\n");
+        var records = CsvParser.ParseRecords("Name,House\nPersonA,HouseC\n");
 
         Assert.Single(records);
-        Assert.Equal("Rowan", records[0]["name"]);
-        Assert.Equal("Valcrest", records[0]["HOUSE"]);
+        Assert.Equal("PersonA", records[0]["name"]);
+        Assert.Equal("HouseC", records[0]["HOUSE"]);
     }
 }
 
@@ -96,12 +96,12 @@ public class PersonCsvMapperTests
     {
         var people = Map(
             "id,name,house,nation,title,birthYear,deathYear,generation,visibility\n"
-            + "p1,Rowan Valcrest,Valcrest,Astyria,King Rowan II,1430,1495,1,known\n");
+            + "p1,PersonA HouseC,HouseC,NationA,King PersonA II,1430,1495,1,known\n");
 
         var person = Assert.Single(people);
         Assert.Equal("p1", person.Id);
-        Assert.Equal("Rowan Valcrest", person.Name);
-        Assert.Equal("King Rowan II", person.Title);
+        Assert.Equal("PersonA HouseC", person.Name);
+        Assert.Equal("King PersonA II", person.Title);
         Assert.Equal(1430, person.BirthYear);
         Assert.Equal(1495, person.DeathYear);
         Assert.Equal(1, person.Generation);
@@ -124,7 +124,7 @@ public class PersonCsvMapperTests
     [Fact]
     public void LeavesTagsNullWhenTheColumnIsBlankSoTheJsonOmitsIt()
     {
-        var people = Map("id,name,tags\np1,Rowan,\n");
+        var people = Map("id,name,tags\np1,PersonA,\n");
 
         Assert.Null(Assert.Single(people).Tags);
     }
@@ -140,7 +140,7 @@ public class PersonCsvMapperTests
     [InlineData("0", false)]
     public void AcceptsCommonSpreadsheetBooleans(string raw, bool expected)
     {
-        var people = Map($"id,name,isAlive\np1,Rowan,{raw}\n");
+        var people = Map($"id,name,isAlive\np1,PersonA,{raw}\n");
 
         Assert.Equal(expected, Assert.Single(people).IsAlive);
     }
@@ -148,10 +148,10 @@ public class PersonCsvMapperTests
     [Fact]
     public void InfersIsAliveFromAbsenceOfADeathYearWhenTheColumnIsMissing()
     {
-        var living = Map("id,name\np1,Elara\n");
+        var living = Map("id,name\np1,PersonH\n");
         Assert.True(Assert.Single(living).IsAlive);
 
-        var deceased = Map("id,name,deathYear\np1,Aldric,1468\n");
+        var deceased = Map("id,name,deathYear\np1,PersonC,1468\n");
         Assert.False(Assert.Single(deceased).IsAlive);
     }
 
@@ -178,7 +178,7 @@ public class PersonCsvMapperTests
     [Fact]
     public void ReportsUnparseableNumbersRatherThanThrowing()
     {
-        var result = PersonCsvMapper.Map(CsvParser.ParseRecords("id,name,birthYear\np1,Rowan,circa 1430\n"));
+        var result = PersonCsvMapper.Map(CsvParser.ParseRecords("id,name,birthYear\np1,PersonA,circa 1430\n"));
 
         Assert.Null(Assert.Single(result.People).BirthYear);
         Assert.Contains(result.Problems, problem => problem.Contains("birthYear"));
@@ -187,7 +187,7 @@ public class PersonCsvMapperTests
     [Fact]
     public void DefaultsAnUnrecognisedVisibilityToKnownAndReportsIt()
     {
-        var result = PersonCsvMapper.Map(CsvParser.ParseRecords("id,name,visibility\np1,Rowan,maybe\n"));
+        var result = PersonCsvMapper.Map(CsvParser.ParseRecords("id,name,visibility\np1,PersonA,maybe\n"));
 
         Assert.Equal("known", Assert.Single(result.People).Visibility);
         Assert.Contains(result.Problems, problem => problem.Contains("visibility"));
@@ -203,12 +203,12 @@ public class WorldMergerTests
             new Person
             {
                 Id = "p1",
-                Name = "Rowan Valcrest",
-                House = "Valcrest",
-                Nation = "Astyria",
+                Name = "PersonA HouseC",
+                House = "HouseC",
+                Nation = "NationA",
                 Generation = 1,
                 IsAlive = false,
-                GmNotes = new GmNotes { Secrets = "Fathered Corin." },
+                GmNotes = new GmNotes { Secrets = "Fathered PersonB." },
             },
         ],
     };
@@ -219,16 +219,16 @@ public class WorldMergerTests
         var world = ExistingWorld();
         var incoming = new List<Person>
         {
-            new() { Id = "p1", Name = "Rowan Valcrest II", House = "Valcrest", Nation = "Astyria" },
+            new() { Id = "p1", Name = "PersonA HouseC II", House = "HouseC", Nation = "NationA" },
         };
 
         var result = WorldMerger.Merge(world, incoming);
 
         var person = Assert.Single(world.People);
-        Assert.Equal("Rowan Valcrest II", person.Name);
+        Assert.Equal("PersonA HouseC II", person.Name);
         // The dossier is the least replaceable data in the file.
         Assert.NotNull(person.GmNotes);
-        Assert.Equal("Fathered Corin.", person.GmNotes!.Secrets);
+        Assert.Equal("Fathered PersonB.", person.GmNotes!.Secrets);
         Assert.Equal(1, result.Updated);
         Assert.Equal(0, result.Added);
     }
@@ -239,7 +239,7 @@ public class WorldMergerTests
         var world = ExistingWorld();
         var incoming = new List<Person>
         {
-            new() { Id = "p99", Name = "New Person", House = "Ashfell", Nation = "Astyria" },
+            new() { Id = "p99", Name = "New Person", House = "HouseA", Nation = "NationA" },
         };
 
         var result = WorldMerger.Merge(world, incoming);

@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { BookOpen, Eye, EyeOff, LucideAngularModule } from 'lucide-angular';
+import { Eye, EyeOff, LucideAngularModule } from 'lucide-angular';
 import { FilterBar } from './components/filter-bar/filter-bar';
 import { GmDossier } from './components/gm-dossier/gm-dossier';
 import { LinkPreviewCard } from './components/link-preview-card/link-preview-card';
@@ -34,7 +34,7 @@ function postWorld(path: string, body: string, token: string): Promise<Response>
  *
  * Everything reads its mode from `ViewModeService`, so one switch moves the whole
  * app. The GM dossier and the person form are behind `@if (isGmView())`, which
- * keeps them out of the component tree and the DOM in Player Preview rather than
+ * keeps them out of the component tree and the DOM in Player View rather than
  * merely hiding them.
  */
 @Component({
@@ -65,31 +65,30 @@ export class App {
 
   readonly EyeIcon = Eye;
   readonly EyeOffIcon = EyeOff;
-  readonly BookOpenIcon = BookOpen;
 
   readonly isGmView = this.viewMode.isGmView;
   readonly isPlayerPreview = this.viewMode.isPlayerPreview;
   readonly world = this.treeData.world;
 
   /**
-   * "House {name} — Dynasty Ledger" when exactly one house is in focus.
+   * "House {name}" when exactly one house is in focus.
    * TODO(rework-event-dates plan, next step): with true multi-select, 2+
    * houses selected together falls back to the unfiltered title below — how
    * a combined selection should read is next step's call, not decided here.
    */
-  readonly ledgerTitle = computed<string>(() => {
+  readonly pageTitle = computed<string>(() => {
     const houses = this.viewMode.filter().houses;
-    return houses.length === 1 ? `House ${houses[0]} — Dynasty Ledger` : 'Dynasty Ledger';
+    return houses.length === 1 ? `House ${houses[0]}` : 'Family trees';
   });
 
   /**
    * The eyebrow names the nation in focus, or a nation-count summary when
    * unfiltered — never the internal world/file id, which is not meant to be
-   * player- or GM-facing text. Same 2+-selected caveat as `ledgerTitle`.
+   * player- or GM-facing text. Same 2+-selected caveat as `pageTitle`.
    */
   readonly eyebrow = computed<string>(() => {
     const selectedNations = this.viewMode.filter().nations;
-    if (selectedNations.length === 1) return `Kingdom of ${selectedNations[0]}`;
+    if (selectedNations.length === 1) return selectedNations[0];
 
     const nations = this.treeData.nations();
     if (nations.length === 0) return '';
@@ -127,6 +126,28 @@ export class App {
     // Entering GM View may prompt for the password — setMode no-ops back to
     // the current mode if that's declined, so nothing further to branch on.
     await this.viewMode.setMode(mode);
+    if (mode === 'gm' && this.isGmView()) await this.loadGmData();
+  }
+
+  /**
+   * Fetches the full data on entering GM View. What the page loaded before sign-in
+   * is the player version; editing and saving that would erase hidden people,
+   * hidden events and GM notes. If the full data can't be loaded, GM View is left.
+   */
+  private async loadGmData(): Promise<void> {
+    await Promise.all([this.treeData.load(), this.timelineData.load(), this.loreData.load()]);
+    if (this.session.token() !== null && !this.loadFailed()) return;
+
+    this.statusMessage.set(
+      this.session.token() === null
+        ? 'Your GM session expired. Switch to GM View to sign in again.'
+        : 'Could not load the GM data. Try again.',
+    );
+    await this.onSetMode('player');
+  }
+
+  private loadFailed(): boolean {
+    return [this.treeData, this.timelineData, this.loreData].some((data) => data.error() !== null);
   }
 
   async onToggleMode(): Promise<void> {
@@ -169,6 +190,12 @@ export class App {
     const token = this.session.token();
     if (token === null) {
       this.statusMessage.set('Sign in as GM (via the GM View toggle) to save.');
+      return;
+    }
+
+    const stillLoading = [this.treeData, this.timelineData, this.loreData].some((data) => data.loading());
+    if (stillLoading || this.loadFailed()) {
+      this.statusMessage.set('Not saved: the current data has not finished loading.');
       return;
     }
 

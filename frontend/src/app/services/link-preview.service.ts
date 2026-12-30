@@ -9,7 +9,7 @@ export type LinkPreviewTarget =
  * The one floating hover-preview card, shared app-wide — mounted once in
  * `app.html` (see `LinkPreviewCard`) rather than once per `WikiText`
  * instance, so a link inside the preview card itself can retarget the same
- * card (see the screenshot's "hover House of Milltree, then hover a name
+ * card (see the screenshot's "hover HouseD, then hover a name
  * inside that popup" cascade) without stacking N floating elements.
  *
  * Timing is delay-in / delay-out rather than instant, so a mouse passing

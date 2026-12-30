@@ -5,8 +5,7 @@ import type { PersonLike } from '../../models/person';
 import type { FilterTier } from '../../models/projection';
 
 /**
- * One person's card on the tree: parchment on the dark ground, edged in the
- * colour of their house.
+ * One person's card on the tree, edged in the colour of their house.
  *
  * Purely presentational — it takes a `PersonLike`, which has no `gmNotes` member,
  * so the card cannot render GM prep even if asked to. GM-only affordances

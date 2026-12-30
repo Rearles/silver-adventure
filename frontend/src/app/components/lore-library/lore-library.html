@@ -1,7 +1,6 @@
 <section class="library">
   <header class="library-header">
     <div class="who">
-      <lucide-icon [img]="BookOpenIcon" [size]="16" />
       <h2>Lore</h2>
     </div>
     <button type="button" class="icon-btn" (click)="onClose()" aria-label="Close lore library">
@@ -122,7 +121,7 @@
       <form class="edit-form" [formGroup]="form" (ngSubmit)="onSubmit()">
         <div class="field">
           <label for="ll-title">Title</label>
-          <input id="ll-title" formControlName="title" placeholder="King Connor the Great" />
+          <input id="ll-title" formControlName="title" />
         </div>
 
         <div class="field-row">

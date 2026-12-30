@@ -23,7 +23,7 @@ export interface WorldLoreFile {
  * Multi-select with **union** semantics: a person/event matches if their
  * nation is in `nations` *or* their house is in `houses` (empty arrays mean
  * unfiltered — see `matchesFilter` in projection.ts). This is what lets a GM
- * view "Nation Asha" and "House Milltree" together as one combined timeline.
+ * view "Nation NationC" and "House HouseD" together as one combined timeline.
  */
 export interface WorldFilter {
   nations: string[];

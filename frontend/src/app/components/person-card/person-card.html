@@ -7,7 +7,7 @@
   (click)="onSelect()"
   (keydown)="onKeydown($event)"
 >
-  <!-- GM affordances are omitted from the DOM entirely in Player Preview. -->
+  <!-- GM affordances are omitted from the DOM entirely in Player View. -->
   @if (gmView()) {
     <div class="gm-controls">
       <button
@@ -21,7 +21,7 @@
       <button
         type="button"
         class="icon-btn"
-        title="GM dossier"
+        title="GM notes"
         (click)="openDossier.emit(person().id); $event.stopPropagation()"
       >
         <lucide-icon [img]="UserIcon" [size]="13" />
@@ -62,14 +62,14 @@
   </div>
 
   @if (tier() === 'adjacent') {
-    <div class="note note-inlaw">married in — not core house</div>
+    <div class="note note-inlaw">related, from another house</div>
   }
 
-  <!-- GM-only marker: in Player Preview this note would itself reveal whose
+  <!-- GM-only marker: in Player View this note would itself reveal whose
        parentage is being concealed. -->
   @if (gmView() && person().hideParentage) {
     <div class="note note-parentage" title="Parentage hidden from players">
-      ⚠ parentage hidden
+      parentage hidden
     </div>
   }
 

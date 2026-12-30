@@ -1,5 +1,3 @@
-@use '../../../styles/shared' as shared;
-
 :host {
   display: block;
   height: 100%;
@@ -47,12 +45,12 @@
   gap: 8px;
   padding: 8px 16px;
   font-size: 12px;
-  background: var(--gold-soft);
+  background: var(--accent-soft);
   border-bottom: 1px solid var(--border);
   color: var(--text-muted);
 
   strong {
-    color: var(--gold);
+    color: var(--accent);
   }
 }
 
@@ -65,11 +63,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-/* ── Add/edit event modal ───────────────────────────────────────────────────
-   Duplicated from app.scss rather than shared — component stylesheets compile
-   in isolation, and this is the only other place in the app that pops its own
-   modal instead of being hosted by the shell (see PersonForm/GmDossier in
-   app.html/.scss). */
 .overlay {
   position: fixed;
   inset: 0;
@@ -88,8 +81,6 @@
   max-height: min(88vh, 860px);
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  box-shadow: var(--shadow-panel);
   overflow: hidden;
   z-index: 21;
 }
@@ -151,10 +142,8 @@
   margin: 0;
   font-size: 11px;
   color: var(--text-faint);
-  font-style: italic;
 }
 
-/* Mirrors PersonForm's parent/spouse search-and-pick chip list styling. */
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -169,10 +158,9 @@
   gap: 5px;
   padding: 2px 4px 2px 8px;
   font-size: 12px;
-  background: var(--gold-soft);
-  border: 1px solid rgba(176, 141, 62, 0.5);
-  border-radius: 999px;
-  color: var(--gold);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--accent);
 
   button {
     background: none;
@@ -190,7 +178,6 @@
 .chips-empty {
   font-size: 12px;
   color: var(--text-faint);
-  font-style: italic;
 }
 
 .results {
@@ -199,7 +186,6 @@
   padding: 4px;
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
   max-height: 190px;
   overflow-y: auto;
 
@@ -213,7 +199,6 @@
     background: none;
     border: none;
     padding: 5px 7px;
-    border-radius: 4px;
 
     &:hover {
       background: var(--panel-2);
@@ -227,7 +212,6 @@
   white-space: nowrap;
 }
 
-/* ── The spine ───────────────────────────────────────────────────────────── */
 .spine-scroll {
   flex: 1;
   min-height: 0;
@@ -242,15 +226,12 @@
   margin: 0;
   padding: 8px 16px;
   font-size: 10px;
-  font-family: var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--gold);
+  font-family: inherit;
+  color: var(--accent);
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 
-/* The vertical rule the markers sit on. */
 .spine {
   border-left: 2px solid var(--border-strong);
   margin-left: 33px;
@@ -262,7 +243,6 @@
   align-items: flex-start;
   gap: 4px;
   padding-right: 8px;
-  border-radius: var(--radius);
 
   &:hover {
     background: var(--panel);
@@ -279,25 +259,17 @@
   background: none;
   border: none;
   padding: 8px 0;
-  /* Pull the marker back so it straddles the spine. */
-  margin-left: -18px;
+    margin-left: -5px;
   color: inherit;
   cursor: pointer;
 }
 
 .marker {
-  --type-color: #3d6ea8;
-
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--type-color);
-  /* Icons are dark-on-colour, as in the prototype. */
-  color: var(--bg);
+  background: var(--border-strong);
 }
 
 .body {
@@ -314,7 +286,7 @@
 }
 
 .hidden-flag {
-  color: var(--inlaw-note);
+  color: var(--note);
 }
 
 .title {
@@ -339,7 +311,6 @@
 .person-chip {
   font-size: 10px;
   padding: 1px 6px;
-  border-radius: 999px;
   background: var(--panel-2);
   border: 1px solid var(--border-strong);
   color: var(--text-muted);
@@ -351,7 +322,6 @@
   gap: 3px;
   padding-top: 10px;
   opacity: 0;
-  transition: opacity 0.12s;
 }
 
 .event:hover .event-actions,
@@ -365,41 +335,36 @@
   justify-content: center;
   background: transparent;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
   padding: 3px;
   color: var(--text-faint);
 
   &:hover {
-    border-color: var(--gold);
+    border-color: var(--accent);
     color: var(--text);
   }
 }
 
 .icon-btn-danger:hover {
-  border-color: var(--gm);
-  color: var(--secret);
+  border-color: var(--primary);
+  color: var(--warn);
 }
 
-/* ── States ──────────────────────────────────────────────────────────────── */
 .event.is-selected {
   background: var(--panel-2);
 
   .title {
-    color: var(--gold);
+    color: var(--accent);
   }
 }
 
-/* Redacted marker: hatched and dashed, matching the person card. */
 .event.is-hidden-record {
   .marker {
-    @include shared.redacted-hatch;
-
     background-color: var(--panel);
-    border: 1px dashed var(--redacted-border);
-    color: var(--inlaw-note);
+    border: 1px dashed var(--hidden-border);
+    color: var(--note);
   }
 
   .title {
-    color: var(--inlaw-note);
+    color: var(--note);
   }
 }

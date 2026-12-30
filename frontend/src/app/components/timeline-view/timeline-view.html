@@ -271,16 +271,10 @@
                 (click)="onSelectEvent(event)"
                 (keydown.enter)="onSelectEvent(event)"
               >
-                <span
-                  class="marker"
-                  [style.--type-color]="colorFor(event.type)"
-                  aria-hidden="true"
-                >
-                  <lucide-icon [img]="iconFor(event.type)" [size]="15" />
-                </span>
+                <span class="marker" aria-hidden="true"></span>
                 <span class="body">
                   <span class="year">
-                    {{ formatEventYears(event) }}
+                    {{ formatEventYears(event) }} · {{ event.type }}
                     @if (isGmView() && event.visibility === 'hidden') {
                       <span class="hidden-flag">· hidden from players</span>
                     }

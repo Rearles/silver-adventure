@@ -5,23 +5,14 @@
  * colours are assigned deterministically from a fixed ramp by hashing the house
  * name. The same house always gets the same colour within a session and across
  * reloads, without any setup: invent a house in the person form or a CSV import
- * and it immediately has a stable, on-palette colour.
+ * and it immediately has a stable colour.
+ *
+ * The ramp is plain greys until real house colours are chosen.
  */
-const HOUSE_COLOR_RAMP: readonly string[] = [
-  '#a3435a',
-  '#4a8577',
-  '#7a5b8c',
-  '#5c8c5c',
-  '#3d6ea8',
-  '#8c6a3f',
-  '#8c5c5c',
-  '#4a7a8c',
-  '#7a7a3f',
-  '#6a4a8c',
-];
+const HOUSE_COLOR_RAMP: readonly string[] = ['#111111', '#444444', '#666666', '#888888', '#aaaaaa'];
 
 /** Neutral used when a person has no house recorded at all. */
-export const NO_HOUSE_COLOR = '#8a8272';
+export const NO_HOUSE_COLOR = '#cccccc';
 
 function hash(value: string): number {
   let accumulator = 0;

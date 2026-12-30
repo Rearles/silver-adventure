@@ -14,8 +14,6 @@
 
 .group-label {
   font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-faint);
   margin-bottom: 6px;
 }
@@ -27,7 +25,7 @@
 }
 
 .house-chip {
-  --house: #8a8272;
+  --house: var(--border-strong);
 
   display: inline-flex;
   align-items: center;
@@ -37,7 +35,6 @@
 .house-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
   background: var(--house);
   flex: 0 0 auto;
 }
@@ -57,6 +54,5 @@
 }
 
 .count-adjacent {
-  color: var(--inlaw-note);
-  font-style: italic;
+  color: var(--note);
 }

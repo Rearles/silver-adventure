@@ -8,8 +8,8 @@ import { MAX_SCALE, MIN_SCALE, SCALE_STEP, TreeView } from './tree-view';
 function person(overrides: Partial<Person> & Pick<Person, 'id'>): Omit<Person, 'id'> & { id: string } {
   return {
     name: overrides.id,
-    house: 'Valcrest',
-    nation: 'Astyria',
+    house: 'HouseC',
+    nation: 'NationA',
     isAlive: true,
     parentIds: [],
     spouseIds: [],

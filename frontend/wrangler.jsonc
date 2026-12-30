@@ -1,11 +1,13 @@
 {
-  // Cloudflare Workers deploy config for the "age-of-aether-campaign" project.
+  // Cloudflare Workers deploy config for the player site. The name
+  // and bucket differ from the original silver-adventure site on purpose, so
+  // deploying this copy can never overwrite that site or read its saved world.
   // Static assets (the Angular build output) are served directly and take
   // priority by default; any request that doesn't match a built file (e.g.
   // everything under /api/*) falls through to the Worker script below. Paths
   // are relative to this file, which lives in the Workers Build "Root
   // directory" (frontend/).
-  "name": "age-of-aether-campaign",
+  "name": "player-site",
   "compatibility_date": "2026-08-17",
   "main": "./worker/index.ts",
   "assets": {
@@ -16,7 +18,7 @@
   "r2_buckets": [
     {
       "binding": "WORLD_BUCKET",
-      "bucket_name": "age-of-aether-world-data"
+      "bucket_name": "player-site-data"
     }
   ],
   // WorldRoom relays live WebSocket broadcasts; it holds no durable state of

@@ -55,7 +55,7 @@
 
   input {
     width: auto;
-    accent-color: var(--gold);
+    accent-color: var(--accent);
   }
 }
 
@@ -73,10 +73,9 @@
   gap: 5px;
   padding: 2px 4px 2px 8px;
   font-size: 12px;
-  background: var(--gold-soft);
-  border: 1px solid rgba(176, 141, 62, 0.5);
-  border-radius: 999px;
-  color: var(--gold);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--accent);
 
   button {
     background: none;
@@ -94,7 +93,6 @@
 .chips-empty {
   font-size: 12px;
   color: var(--text-faint);
-  font-style: italic;
 }
 
 .results {
@@ -103,7 +101,6 @@
   padding: 4px;
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
   max-height: 190px;
   overflow-y: auto;
 
@@ -117,7 +114,6 @@
     background: none;
     border: none;
     padding: 5px 7px;
-    border-radius: 4px;
 
     &:hover {
       background: var(--panel-2);
@@ -136,14 +132,11 @@
   flex-direction: column;
   gap: 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
   padding: 12px;
   margin: 0;
 
   legend {
     font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
     color: var(--text-muted);
     padding: 0 6px;
   }

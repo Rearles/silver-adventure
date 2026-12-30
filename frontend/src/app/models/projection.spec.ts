@@ -14,8 +14,8 @@ import {
 function person(overrides: Partial<Person> & Pick<Person, 'id'>): Person {
   return {
     name: overrides.id,
-    house: 'Valcrest',
-    nation: 'Astyria',
+    house: 'HouseC',
+    nation: 'NationA',
     isAlive: true,
     parentIds: [],
     spouseIds: [],
@@ -244,16 +244,16 @@ describe('toPlayerLore', () => {
 
   it('leaves an ordinary known page otherwise untouched', () => {
     const projected = toPlayerLore(
-      [lore({ id: 'l1', title: 'House of Milltree', type: 'organization', subjectName: 'Milltree', body: 'Founded in antiquity.' })],
+      [lore({ id: 'l1', title: 'HouseD', type: 'organization', subjectName: 'HouseD', body: 'Founded in antiquity.' })],
       [],
       [],
     );
 
     expect(projected[0]).toMatchObject({
       id: 'l1',
-      title: 'House of Milltree',
+      title: 'HouseD',
       type: 'organization',
-      subjectName: 'Milltree',
+      subjectName: 'HouseD',
       body: 'Founded in antiquity.',
     });
   });
@@ -261,12 +261,12 @@ describe('toPlayerLore', () => {
 
 describe('applyOverlapFilter', () => {
   const pool = [
-    person({ id: 'king', house: 'Valcrest' }),
+    person({ id: 'king', house: 'HouseC' }),
     // In-married spouse from another house and nation.
-    person({ id: 'consort', house: 'Doryne', nation: 'Meruvia', spouseIds: ['king'] }),
-    person({ id: 'heir', house: 'Valcrest', parentIds: ['king', 'consort'], generation: 1 }),
-    // Entirely unconnected to Valcrest.
-    person({ id: 'stranger', house: 'Ashfell', nation: 'Astyria' }),
+    person({ id: 'consort', house: 'HouseB', nation: 'NationB', spouseIds: ['king'] }),
+    person({ id: 'heir', house: 'HouseC', parentIds: ['king', 'consort'], generation: 1 }),
+    // Entirely unconnected to HouseC.
+    person({ id: 'stranger', house: 'HouseA', nation: 'NationA' }),
   ];
 
   it('treats everyone as core when no filter is set', () => {
@@ -277,7 +277,7 @@ describe('applyOverlapFilter', () => {
   });
 
   it('pulls in an in-married spouse from another house as adjacent, not excluded', () => {
-    const filtered = applyOverlapFilter(pool, { nations: [], houses: ['Valcrest'] });
+    const filtered = applyOverlapFilter(pool, { nations: [], houses: ['HouseC'] });
     const tiers = new Map(filtered.map((entry) => [entry.person.id, entry.tier]));
 
     expect(tiers.get('king')).toBe('core');
@@ -287,7 +287,7 @@ describe('applyOverlapFilter', () => {
   });
 
   it('excludes people with no connection to the filtered set', () => {
-    const filtered = applyOverlapFilter(pool, { nations: [], houses: ['Valcrest'] });
+    const filtered = applyOverlapFilter(pool, { nations: [], houses: ['HouseC'] });
 
     expect(filtered.map((entry) => entry.person.id)).not.toContain('stranger');
   });
@@ -295,10 +295,10 @@ describe('applyOverlapFilter', () => {
   it('pulls in a non-core child of a core person as adjacent', () => {
     const filtered = applyOverlapFilter(
       [
-        person({ id: 'core', house: 'Valcrest' }),
-        person({ id: 'outsiderChild', house: 'Ashfell', parentIds: ['core'], generation: 1 }),
+        person({ id: 'core', house: 'HouseC' }),
+        person({ id: 'outsiderChild', house: 'HouseA', parentIds: ['core'], generation: 1 }),
       ],
-      { nations: [], houses: ['Valcrest'] },
+      { nations: [], houses: ['HouseC'] },
     );
     const tiers = new Map(filtered.map((entry) => [entry.person.id, entry.tier]));
 
@@ -306,7 +306,7 @@ describe('applyOverlapFilter', () => {
   });
 
   it('applies nation and house together', () => {
-    const filtered = applyOverlapFilter(pool, { nations: ['Meruvia'], houses: ['Doryne'] });
+    const filtered = applyOverlapFilter(pool, { nations: ['NationB'], houses: ['HouseB'] });
     const tiers = new Map(filtered.map((entry) => [entry.person.id, entry.tier]));
 
     expect(tiers.get('consort')).toBe('core');
@@ -320,32 +320,32 @@ describe('applyOverlapFilter', () => {
     // dimension: this is the exact shape the old AND-semantics could never
     // produce as core (neither matches BOTH the selected nation and house).
     const combined = [
-      person({ id: 'ashaNoble', nation: 'Asha', house: 'Unrelated' }),
-      person({ id: 'sparrowCommoner', nation: 'Elsewhere', house: 'Sparrow' }),
+      person({ id: 'inNationC', nation: 'NationC', house: 'Unrelated' }),
+      person({ id: 'inHouseE', nation: 'Elsewhere', house: 'HouseE' }),
       person({ id: 'outsider', nation: 'Elsewhere', house: 'Unrelated' }),
     ];
 
-    const filtered = applyOverlapFilter(combined, { nations: ['Asha'], houses: ['Sparrow'] });
+    const filtered = applyOverlapFilter(combined, { nations: ['NationC'], houses: ['HouseE'] });
     const tiers = new Map(filtered.map((entry) => [entry.person.id, entry.tier]));
 
-    expect(tiers.get('ashaNoble')).toBe('core');
-    expect(tiers.get('sparrowCommoner')).toBe('core');
+    expect(tiers.get('inNationC')).toBe('core');
+    expect(tiers.get('inHouseE')).toBe('core');
     expect(tiers.has('outsider')).toBe(false);
   });
 
   it('does not reach through a parent edge the player projection has removed', () => {
     // hideParentage is applied before filtering, so the edge is simply gone.
     const projected = toPlayerPeople([
-      person({ id: 'king', house: 'Valcrest' }),
+      person({ id: 'king', house: 'HouseC' }),
       person({
         id: 'secretChild',
-        house: 'Ashfell',
+        house: 'HouseA',
         parentIds: ['king'],
         hideParentage: true,
         generation: 1,
       }),
     ]);
-    const filtered = applyOverlapFilter(projected, { nations: [], houses: ['Valcrest'] });
+    const filtered = applyOverlapFilter(projected, { nations: [], houses: ['HouseC'] });
 
     expect(filtered.map((entry) => entry.person.id)).toEqual(['king']);
   });
@@ -353,17 +353,17 @@ describe('applyOverlapFilter', () => {
 
 describe('collectNations / collectHouses', () => {
   const pool = [
-    person({ id: 'a', nation: 'Astyria', house: 'Valcrest' }),
-    person({ id: 'b', nation: 'Astyria', house: 'Ashfell' }),
-    person({ id: 'c', nation: 'Meruvia', house: 'Doryne' }),
+    person({ id: 'a', nation: 'NationA', house: 'HouseC' }),
+    person({ id: 'b', nation: 'NationA', house: 'HouseA' }),
+    person({ id: 'c', nation: 'NationB', house: 'HouseB' }),
   ];
 
   it('lists distinct sorted nations', () => {
-    expect(collectNations(pool)).toEqual(['Astyria', 'Meruvia']);
+    expect(collectNations(pool)).toEqual(['NationA', 'NationB']);
   });
 
   it('scopes houses to the given nation', () => {
-    expect(collectHouses(pool, 'Astyria')).toEqual(['Ashfell', 'Valcrest']);
-    expect(collectHouses(pool, null)).toEqual(['Ashfell', 'Doryne', 'Valcrest']);
+    expect(collectHouses(pool, 'NationA')).toEqual(['HouseA', 'HouseC']);
+    expect(collectHouses(pool, null)).toEqual(['HouseA', 'HouseB', 'HouseC']);
   });
 });
