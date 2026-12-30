@@ -96,13 +96,17 @@ button.ln:hover{background:none;text-decoration:underline;text-underline-offset:
 .x{padding:0;border:0;font-size:30px;line-height:1;width:44px}
 .cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:12px}.wide2{grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}.pad{padding:4px 0 16px}
 .add{display:flex;gap:8px}.add>*:first-child{flex:1}.add button{flex:none}
-.sp{columns:2;column-gap:28px}.sp label{break-inside:avoid}.sp label.off{color:var(--soft)}.sp label.off input{opacity:.5}.sp i{margin-left:auto;color:var(--soft)}
 .mine{border:1px solid var(--line);background:var(--panel);padding:8px 16px;display:flex;flex-wrap:wrap;gap:0 16px;align-items:center}.mine b{font-style:italic;color:var(--soft)}.mine>span{white-space:nowrap}.xs{border:0;padding:0 7px;min-height:38px;font-size:22px}
 table.w{width:100%;border-collapse:collapse}.w th{font-style:italic;color:var(--soft);text-align:left;font-size:17px;padding:4px 6px}.w td{border-top:1px solid var(--line);padding:8px 6px}
 .scroll{overflow-x:auto}.cp{width:100%;border-collapse:collapse}.cp th,.cp td{padding:9px 10px;text-align:left;border-top:1px solid var(--line);vertical-align:top}.cp thead th{font-size:23px;border:0}.cp th:first-child{font-style:italic;color:var(--soft)}.cp td.b{background:var(--panel);outline:2px solid var(--ink);outline-offset:-3px}
 details:not(.card){border-bottom:1px solid var(--line)}summary{min-height:48px;display:flex;gap:10px;justify-content:space-between;align-items:center;cursor:pointer;font-size:21px;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"+";width:14px;font-size:22px}details[open]>summary::before{content:"\2212"}summary span:first-of-type{flex:1}details.card{display:block}details.card summary{min-height:34px}
 .facel{display:flex;gap:14px;align-items:center}.facel img{height:70px}
 .faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px;padding:6px 0 14px}.faces button{padding:5px;border-color:transparent;height:100px}.faces button[aria-pressed=true]{border:3px solid var(--ink);background:var(--panel)}.faces img{width:100%;height:100%;object-fit:contain}
+/* the spell and gear lists */
+.find{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}.find input[type=search]{flex:1 1 280px;width:auto}.gone{padding:12px 4px}
+.ver{grid-template-columns:minmax(0,1fr) 90px 120px}.ver small{color:var(--soft);display:block}.ver>:last-child{justify-self:stretch;text-align:center}.ver>span.soft:last-child{text-align:right}
+.shop{display:grid;gap:22px}.tb>p{padding:6px 4px 2px}.th,.tr{display:grid;grid-template-columns:minmax(0,1fr) 92px 84px 104px 76px;gap:4px 10px;align-items:center}.th{border-bottom:1px solid var(--ink);padding:4px 0;color:var(--soft);font-style:italic}.th h4{font-size:22px;color:var(--ink);font-style:normal;padding-left:4px}.tr{padding:3px 0}.th.two2,.good{grid-template-columns:minmax(0,1fr) 104px 76px}.good small:not(.tick){color:var(--soft)}.good>span:first-child{padding-left:4px}.shop .on.g{margin:6px 0}
+.mine .link{border:0;min-height:40px;padding:0 2px}.mine>p,.edit{flex:1 1 100%}.edit{border-top:1px solid var(--line);margin-top:6px;padding-top:4px}.edit .ge{grid-template-columns:minmax(0,1fr) 70px 110px;border:0}.add #og-c{flex:0 1 130px}
 /* the drawer */
 #drawer{flex:none;width:350px;position:sticky;top:var(--stick);height:calc(100vh - var(--stick));overflow:auto;border-left:1px solid var(--ink);background:var(--panel);padding:20px 22px 60px;display:grid;gap:16px;align-content:start}#drawer h2{font-size:27px}#drawer h3{font-size:22px;border-bottom:1px solid var(--line);padding-bottom:3px;margin-bottom:4px}
 /* the rulebook page */
@@ -126,5 +130,6 @@ details:not(.card){border-bottom:1px solid var(--line)}summary{min-height:48px;d
  .ql{grid-template-columns:minmax(0,1fr) 74px 44px}.ql>:nth-child(3){grid-row:2;grid-column:1/-1}.ql>:nth-child(4){grid-row:1;grid-column:3}
  .kn{grid-template-columns:minmax(0,1fr) 124px 40px}.la{grid-template-columns:minmax(0,1fr) 124px 40px}.la>:nth-child(3){grid-row:2;grid-column:1/-1}.la>:nth-child(4){grid-row:1;grid-column:3}
  .ge{grid-template-columns:minmax(0,1fr) 56px 84px 40px}.co{grid-template-columns:repeat(3,minmax(0,1fr)) 40px}.co>:first-child{grid-column:1/4}.co>:last-child{grid-row:1;grid-column:4}
- .sp{columns:1}.cp{font-size:16px}.cp th,.cp td{padding:7px 5px}.cp thead th{font-size:18px}.cp button{padding:0 8px}.bp{grid-template-columns:132px minmax(0,1fr)}.w th,.w td{padding:6px 3px;font-size:16px}
+ .ver{grid-template-columns:minmax(0,1fr) 70px 92px}.th,.tr{grid-template-columns:minmax(0,1fr) 56px 82px 62px;gap:2px 8px}.tr>:nth-child(3),.th>:nth-child(3){display:none}.th.two2>:nth-child(3){display:block}.th.two2,.good{grid-template-columns:minmax(0,1fr) 78px 62px}.tr button:last-child,.good button:last-child{padding:0 8px}.edit .ge{grid-template-columns:minmax(0,1fr) 56px 92px}.find .chk{flex:1 1 100%;min-height:36px}
+ .cp{font-size:16px}.cp th,.cp td{padding:7px 5px}.cp thead th{font-size:18px}.cp button{padding:0 8px}.bp{grid-template-columns:132px minmax(0,1fr)}.w th,.w td{padding:6px 3px;font-size:16px}
 }

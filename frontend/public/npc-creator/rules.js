@@ -127,9 +127,9 @@ const WEAPONS = [
   ['Bolo', '', '', 'STR/3', 'Entangles', 15, 12], ['Javelin', 'd8', '', 'STR', '', 10, 4], ['Shuriken', 'd4', '', 'STR/2', 'Conceal +4', 5, .25], ['Throwing Knife', 'd4', '', 'STR/2', 'Conceal +3', 2, 1],
   ['Grenade, Acid', '', '', '', 'p. 162', 150, 3], ['Grenade, Explosive', '2d12', '', '', '-4 steps per m', 200, 6], ['Grenade, Flash', 'd6', '', '', 'p. 162', 100, 4], ['Grenade, Incendiary', 'd8', '', '', 'p. 162', 150, 3], ['Grenade, Smoke', '', '', '', 'Smoke', 75, 6], ['Grenade, Spherical Case', '2d12', '', '', '-2 steps per m', 350, 5], ['Grenade, Thunder Bomb', 'd6', '', '', 'p. 162', 100, 4],
   ['Hand Crossbow', 'd4', '', '10 m', '', 100, 2], ['Heavy Crossbow', 'd10', '2', '40 m', '5 actions to load', 500, 20], ['Light Crossbow', 'd6', '', '20 m', '', 35, 8], ['Medium Crossbow', 'd8', '1', '30 m', '3 actions to load', 200, 13], ['Longbow', 'd8', '', '25 m', 'STR d10', 90, 2], ['Shortbow', 'd6', '', '20 m', 'STR d8', 60, 2], ['Sling', 'd4 B', '', '15 m', '', 10, 0],
-  ['Belt Pistol', 'd6', '', '5 m', 'Conceal +2', 40, 2], ['Horse Pistol', 'd8', '', '6 m', 'Conceal +1', 56, 3], ['Pocket Pistol', 'd4', '', '3 m', 'Conceal +4', 30, 1],
-  ['Blunderbuss', '2d8/d8/d4', '', '6 m', '', 100, 8], ['Carbine', 'd8', '', '10 m', '', 80, 5], ['Fusil', 'd6', '', '15 m', '', 60, 6], ['Musket', 'd10', '', '12 m', '', 100, 7],
-  ['Defense Repeater', 'd10', '2', '20 m', '', 2000, 40], ['Shoulder Mortar', 'Grenade', '', '25 m', '', 450, 15], ['Swivel Gun', 'Grape', '', '30 m', '', 200, 35], ['Wall Gun', 'd12', '', '30 m', 'Needs a brace', 250, 20]
+  ['Belt Pistol', 'd6', '2', '5 m', 'Conceal +2', 40, 2], ['Horse Pistol', 'd8', '2', '6 m', 'Conceal +1', 56, 3], ['Pocket Pistol', 'd4', '2', '3 m', 'Conceal +4', 30, 1],
+  ['Blunderbuss', '2d8/d8/d4', '2', '6 m', '', 100, 8], ['Carbine', 'd8', '2', '10 m', '', 80, 5], ['Fusil', 'd6', '2', '15 m', '', 60, 6], ['Musket', 'd10', '2', '12 m', '', 100, 7],
+  ['Defense Repeater', 'd10', '2', '20 m', '', 2000, 40], ['Shoulder Mortar', 'Grenade', '', '25 m', '', 450, 15], ['Swivel Gun', 'Grape', '4', '30 m', '', 200, 35], ['Wall Gun', 'd12', '3', '30 m', 'Needs a brace', 250, 20]
 ];
 // [name, armor die, highest dexterity, skill penalty, drain, highest conceal, price, kg]. Table 8.6, p. 173.
 const ARMOR = [
