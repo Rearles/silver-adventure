@@ -66,6 +66,12 @@ describe('the spell and gear lists', () => {
     expect(SPELLS.length).toBe(132);
   });
 
+  it('explains every choice on Slots', () => {
+    const { SLOTWORDS } = load('words.js', 'SLOTWORDS');
+    for (const k of ['magic', 'attr', 'skill', 'res']) for (const n of [1, 2, 3, 4, 5]) expect(SLOTWORDS[k][3][n].every(Boolean), k + n).toBe(true);
+    for (const n of [1, 2, 3, 4, 5]) expect(SLOTWORDS.magic[3][n][0]).toBe(R.MAGIC[n]);
+  });
+
   it('has a price and an explanation for everything that can be bought', () => {
     const { ARMS, ARMORWORDS, GOODS, REACT } = load('gear.js', 'ARMS, ARMORWORDS, GOODS, REACT');
     const listed = ARMS.flatMap((a: any) => Object.keys(a[3]));
@@ -74,5 +80,11 @@ describe('the spell and gear lists', () => {
     expect(Object.keys(ARMORWORDS).sort()).toEqual(R.ARMOR.map((x: any) => x[0]).sort());
     for (const x of GOODS) expect(x.c > 0 && x.p >= 142 && x.line, x.n).toBeTruthy();
     expect(new Set(GOODS.map((x: any) => x.n)).size).toBe(179);
+    const { MORE, GROUPWORDS } = load('gearwords.js', 'MORE, GROUPWORDS');
+    for (const x of GOODS) expect(MORE[x.n]?.length && GROUPWORDS[x.g], x.n).toBeTruthy();
+    // Every linked skill has to exist, or its link leads nowhere.
+    const skills = R.SKILLS.flatMap((s: any) => s[1]);
+    const texts = JSON.stringify([ARMS, ARMORWORDS, MORE, GROUPWORDS]);
+    for (const m of texts.matchAll(/\[([A-Z][A-Za-z ]+)\]|\{[+-]\d ([A-Za-z ]+)\}/g)) expect(skills).toContain(m[1] || m[2]);
   });
 });
