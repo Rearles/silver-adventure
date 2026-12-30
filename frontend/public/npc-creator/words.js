@@ -1,4 +1,6 @@
 // Everything the creator says to teach the rules: short, in our own words, with the page to read in the book.
+// What the PDF is called, and the mark that other pages find it by.
+const SHEET = {word: 'NPC', maker: 'NPC creator', key: 'AetherNPC'};
 const GUIDE = {
   slots: ['Five parts of an NPC share one budget: race, attributes, skills, money and magic. Each gets a slot from 1 to 5, and the number is its price.', 'Spending more on one part leaves less for the rest. This is the biggest choice you make, and every later tab depends on it.', 'Answer the questions, pick a race, then share out what is left. A 3 in everything is a safe start.'],
   race: ['Who this NPC was born as. It moves some dice up or down and sets how fast they are.', 'The steps a race gives are free, on top of the dice you buy later. Its cost comes out of your build points.', 'Open a race to see what it would do to this NPC. If you picked one on Slots, check it and go on.'],

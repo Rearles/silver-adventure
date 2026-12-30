@@ -1,5 +1,6 @@
-// Draws the finished NPC as a fillable PDF in the player site's look: parchment, IM Fell type, black cut paper.
-// The layout is this page's own, not a copy of the publisher's sheet. Art and its sources: CREDITS.md in the repository
+// Draws a finished character as a fillable PDF in the player site's look: parchment, IM Fell type, black cut paper.
+// The layout is this page's own, not a copy of the publisher's sheet. Art and its sources: CREDITS.md in the repository.
+// Each page that uses it says what the sheet is called and what it is marked as, in SHEET.
 async function makeSheet(b, w, home, fonts, art = {}) {
   const {PDFDocument, StandardFonts, rgb, PDFHexString, PDFName, PDFOperator, TextAlignment} = PDFLib;
   const pdf = await PDFDocument.create();
@@ -122,7 +123,7 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   const next = () => { if (col === 0) col = 1; else { newPage(); col = 0; topY = H - 36; } cy = topY; };
   const cx = () => M + col * (CW + GAP);
   // Said once. Where a list goes on in the next column, the repeated title and column names are decoration.
-  const heading = (t, again) => { const was = at; at = again ? null : part('H1', doc); text(t, cx(), cy - 17, 18); at = was; swell(cx(), cy - 23, CW, 2); cy -= 26; };
+  const heading = (title, again) => { const t = SHEET.names?.[title] || title; const was = at; at = again ? null : part('H1', doc); text(t, cx(), cy - 17, 18); at = was; swell(cx(), cy - 23, CW, 2); cy -= 26; };
   async function table(title, cols, rows, spare = 0) {
     const all = [...rows, ...Array.from({length: spare}, () => cols.map(() => ''))];
     const rh = 16, tot = cols.reduce((n, c) => n + c[1], 0);
@@ -180,7 +181,7 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   }
   await table('Knowledge', [['Subject', 4], ['Die', 1.2]], b.know.filter(k => k.n || k.r).map(k => [k.n, die(+k.r)]), 1);
   await table('Languages', [['Language', 3], ['Die', 1], ['Reads', 1]], b.langs.map((l, i) => [l.n || (i ? '' : 'Native'), die(+l.r), l.lit || w.edu === 4 || w.edu === 2 && !i ? 'Yes' : 'No']));
-  await table('Gear', [['Item', 4], ['Number', 1.2], ['Price each', 1.2]], b.gear.filter(g => !g.k).map(g => [g.n, g.q, sc(+g.c || 0)]), 3);
+  await table('Gear', [['Item', 4], ['Number', 1.2], ['Price each', 1.2]], b.gear.filter(g => !g.k).map(g => [g.n, g.q, sc(w.each(g))]), 3);
   if (b.contacts.length) await table('Contacts', [['Name', 2.6], ['Influence', 1.1], ['Loyalty', 1], ['Ability', 1]], b.contacts.map(c => [c.n, c.i, c.l, c.a]));
   await table('Money', [['Cash', 1], ['Savings bonus', 1]], [[sc(Math.max(0, w.left)), b.life === 'Classy' || b.life === 'Luxurious' ? (POOL.save[w.S.res] >= 0 ? '+' : '') + POOL.save[w.S.res] + ' steps' : 'none']]);
   // Notes take what they need, a page-width of the column at a time
@@ -189,10 +190,10 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   heading('Notes'); rect({x: cx(), y: cy - need, width: CW, height: need, color: PANEL});
   await field('Notes', b.notes, cx() + 2, cy - need + 1, CW - 4, need - 3, {lines: true, size: 11}); line(cx(), cy - need, cx() + CW, cy - need, .4, HAIR);
 
-  pages.forEach((p, i) => { page = p; const s = `${b.name || 'NPC'}, page ${i + 1} of ${pages.length}`; try { text(s, M, 33, 10, ital, SOFT); } catch { text(`Page ${i + 1} of ${pages.length}`, M, 33, 10, ital, SOFT); } });
+  pages.forEach((p, i) => { page = p; const s = `${b.name || SHEET.word}, page ${i + 1} of ${pages.length}`; try { text(s, M, 33, 10, ital, SOFT); } catch { text(`Page ${i + 1} of ${pages.length}`, M, 33, 10, ital, SOFT); } });
   // Readers look here for the fonts when someone types into a field
   form.acroForm.dict.set(PDFName.of('DR'), pdf.context.obj({Font: {Fell: typed.ref, ...(wide ? {[wide.name]: wide.ref} : {})}}));
-  pdf.setTitle(b.name || 'NPC', {showInWindowTitleBar: true}); pdf.setLanguage('en'); pdf.setCreator('NPC creator'); pdf.setProducer('NPC creator');
+  pdf.setTitle(b.name || SHEET.word, {showInWindowTitleBar: true}); pdf.setLanguage('en'); pdf.setCreator(SHEET.maker); pdf.setProducer(SHEET.maker);
   // Ties each piece of text and each field on the pages to its place in the outline
   const nums = [];
   pages.forEach((p, i) => { p.node.set(PDFName.of('StructParents'), obj(i)); nums.push(i, pdf.context.register(obj(marks.get(p)))); });
@@ -201,6 +202,6 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   pdf.catalog.set(PDFName.of('StructTreeRoot'), top.ref); pdf.catalog.set(PDFName.of('MarkInfo'), obj({Marked: true}));
   // The build travels inside the file, so another page can read it back without retyping.
   const info = pdf.context.lookup(pdf.context.trailerInfo.Info);
-  info.set(PDFName.of('AetherNPC'), PDFHexString.fromText(JSON.stringify({v: 1, home, build: b})));
+  info.set(PDFName.of(SHEET.key), PDFHexString.fromText(JSON.stringify({v: 1, home, build: b})));
   return pdf.save({updateFieldAppearances: false});
 }

@@ -1,8 +1,21 @@
+import {
+  actOnCharacter,
+  type Answer,
+  countWaiting,
+  createCharacter,
+  listCharacters,
+  readCharacter,
+  removeCharacter,
+  saveCharacter,
+} from './characters';
+import { isOpenTo, saveSettings } from './character-settings';
 import { STARTING_NATIONS } from './starting-nations';
 import { type Audience, type SharedKind, audienceFields, parentageFields } from '../src/app/models/audience';
 import type { DynastyEvent } from '../src/app/models/dynasty-event';
 import type { LoreDoc } from '../src/app/models/lore-doc';
+import { findMentions } from '../src/app/models/mentions';
 import { fingerprints } from '../src/app/models/news';
+import type { Nation } from '../src/app/models/nations';
 import type { Person } from '../src/app/models/person';
 import { toPlayerEvents, toPlayerLore, toPlayerPeople } from '../src/app/models/projection';
 import type { Env } from './env';
@@ -10,6 +23,7 @@ import {
   GM_SUBJECT,
   checkGmPassword,
   checkPlayerPassword,
+  GM_SESSION_SECONDS,
   gmVersion,
   issueSessionToken,
   readSessionToken,
@@ -17,6 +31,7 @@ import {
 import { markSeen, readNews } from './news';
 import { isNpcId, listNpcs, readNpc, removeNpc, saveNpc } from './npcs';
 import { findByName, readPlayers, removePlayer, savePlayer, toPlayerInfo } from './players';
+import { markStoryRead, readStory, saveStory, toPlayerStory } from './story';
 import { WorldRoom } from './world-room';
 
 // wrangler looks for the Durable Object class among this module's exports.
@@ -41,8 +56,11 @@ function jsonError(status: number, error: string): Response {
 /** The signed-in GM or player behind a request, or null. */
 async function identify(request: Request, env: Env): Promise<Viewer | null> {
   const header = request.headers.get('Authorization') ?? '';
-  if (!header.startsWith('Bearer ')) return null;
-  const session = await readSessionToken(header.slice('Bearer '.length), env);
+  return header.startsWith('Bearer ') ? viewerOf(header.slice('Bearer '.length), env) : null;
+}
+
+async function viewerOf(token: string, env: Env): Promise<Viewer | null> {
+  const session = await readSessionToken(token, env);
   if (session === null) return null;
 
   if (session.sub === GM_SUBJECT) {
@@ -53,6 +71,58 @@ async function identify(request: Request, env: Env): Promise<Viewer | null> {
   return player?.login !== undefined && player.login.version === session.version
     ? { role: 'player', playerId: player.id }
     : null;
+}
+
+/**
+ * Pages that only the GM may open. A page can't be asked for with the Authorization header, so
+ * the GM's session is also kept in a cookie that scripts can't read. It is used for nothing else.
+ */
+const GM_PAGES = ['npc-creator', 'character-creator/gm'];
+const GM_COOKIE = 'gm-pages';
+
+const gmCookie = (token: string, seconds: number): string =>
+  `${GM_COOKIE}=${token}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Strict`;
+
+function withCookie(response: Response, cookie: string): Response {
+  response.headers.append('Set-Cookie', cookie);
+  return response;
+}
+
+/** The same answer for a page that is closed and for one that never existed. */
+const nothingHere = (): Response =>
+  new Response(
+    '<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nothing here</title><body style="margin:0;padding:48px 24px;background:#e2d0a5;color:#1d1915;font:20px/1.5 Georgia,serif"><h1 style="font-weight:400">There is nothing at this address.</h1><p><a href="/" style="color:inherit">Go to the first page</a></p></body></html>',
+    { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } },
+  );
+
+/** However the address is spelled: %6Epc-creator and NPC-Creator are the same page. */
+function plainPath(path: string): string {
+  let plain = path;
+  try {
+    for (let next = decodeURIComponent(plain); next !== plain; next = decodeURIComponent(plain)) plain = next;
+  } catch {
+    // Not a valid spelling, so nothing is kept under it.
+  }
+  return plain.toLowerCase().replace(/[\\/]+/g, '/').replace(/^\//, '');
+}
+
+/** Pages, pictures and scripts: everything that isn't the API. */
+async function servePage(request: Request, env: Env): Promise<Response> {
+  const path = plainPath(new URL(request.url).pathname);
+  const closed = GM_PAGES.some((page) => path === page || path.startsWith(`${page}/`)) || path.includes('..');
+  if (closed) {
+    const cookies = (request.headers.get('Cookie') ?? '').split(/;\s*/);
+    const token = cookies.find((each) => each.startsWith(`${GM_COOKIE}=`))?.slice(GM_COOKIE.length + 1);
+    const viewer = token === undefined ? null : await viewerOf(token, env);
+    if (viewer?.role !== 'gm') return nothingHere();
+  }
+  const page = await env.ASSETS.fetch(request);
+  if (page.status === 404) return nothingHere();
+  if (!closed) return page;
+  // So that nobody who uses the same computer later finds it in the browser's memory.
+  const mine = new Response(page.body, page);
+  mine.headers.set('Cache-Control', 'private, no-cache');
+  return mine;
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
@@ -99,11 +169,13 @@ async function handleSignIn(request: Request, env: Env): Promise<Response> {
     return jsonError(401, 'That name and password do not match.');
   }
   await guard.clearFailures(who);
-  return json({
-    token: await issueSessionToken(session.sub, session.version, env),
-    role: session.sub === GM_SUBJECT ? 'gm' : 'player',
-    name: session.name,
-  });
+  const token = await issueSessionToken(session.sub, session.version, env);
+  const isGm = session.sub === GM_SUBJECT;
+  // Signing in as a player closes the GM's pages again, on a computer that several people use.
+  return withCookie(
+    json({ token, role: isGm ? 'gm' : 'player', name: session.name }),
+    isGm ? gmCookie(token, GM_SESSION_SECONDS) : gmCookie('', 0),
+  );
 }
 
 /** /api/players: the GM's list of logins. */
@@ -147,6 +219,93 @@ async function handleNpcs(request: Request, env: Env, id: string | undefined): P
     return json({ ok: true });
   }
   return jsonError(405, 'not allowed');
+}
+
+const answer = ([status, body]: Answer): Response => json(body, status);
+
+/** /api/characters: the characters that players make. Whose they are comes from the sign-in only. */
+async function handleCharacters(
+  request: Request,
+  env: Env,
+  viewer: Viewer,
+  id: string | undefined,
+  action: string | undefined,
+): Promise<Response> {
+  const isPlayer = async (wanted: string) => (await readPlayers(env)).some((player) => player.id === wanted);
+  const { method } = request;
+  if (id === undefined) {
+    if (method === 'GET') return answer(await listCharacters(env, viewer));
+    if (method === 'POST') return answer(await createCharacter(env, viewer, await readBody(request), isPlayer));
+  } else if (action !== undefined) {
+    if (method === 'POST') return answer(await actOnCharacter(env, viewer, id, action, await readBody(request), isPlayer));
+  } else if (method === 'GET') {
+    return answer(await readCharacter(env, viewer, id));
+  } else if (method === 'PUT') {
+    return answer(await saveCharacter(env, viewer, id, await readBody(request)));
+  } else if (method === 'DELETE') {
+    return answer(await removeCharacter(env, viewer, id));
+  }
+  return jsonError(405, 'not allowed');
+}
+
+/** What the GM's texts name that one of the players isn't supposed to know. */
+async function storySpoilers(env: Env, text: string): Promise<{ name: string; players: string[] }[]> {
+  const [people, events, lore, nations, accounts] = await Promise.all([
+    readList<Person>(env, 'world', 'people'),
+    readList<DynastyEvent>(env, 'world', 'events'),
+    readList<LoreDoc>(env, 'world', 'lore'),
+    readList<Nation>(env, 'world', 'nations'),
+    readPlayers(env),
+  ]);
+  const players = accounts.map(toPlayerInfo);
+  const page = { id: '', title: '', subjectName: '', body: text, visibility: 'known' } as unknown as LoreDoc;
+  const named = findMentions(people, events, [...lore, page], players).filter(({ where }) => where === 'the lore page “”');
+
+  // A player who knows nobody from a house isn't told that the house exists.
+  const words = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const known = players.map(({ id, name }) => ({ name, people: toPlayerPeople(people, id) }));
+  const homes = nations
+    .flatMap(({ name, houses }) => [
+      { name, key: 'nation' as const },
+      ...houses.map((house) => ({ name: house, key: 'house' as const })),
+    ])
+    .filter(({ name }) => name.trim() !== '' && words.includes(` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `))
+    .map(({ name, key }) => ({
+      name,
+      players: known.filter((one) => !one.people.some((person) => person[key] === name)).map((one) => one.name),
+    }))
+    .filter(({ players: strangers }) => strangers.length > 0);
+  return [...named.map(({ name, players: strangers }) => ({ name, players: strangers })), ...homes];
+}
+
+/** /api/story: what the players read before they make a character. */
+async function handleStory(request: Request, env: Env, viewer: Viewer): Promise<Response> {
+  if (viewer.role === 'player') {
+    if (request.method === 'POST') {
+      await markStoryRead(env, viewer.playerId);
+      return json({ ok: true });
+    }
+    return request.method === 'GET'
+      ? json(toPlayerStory(await readStory(env), viewer.playerId))
+      : jsonError(405, 'not allowed');
+  }
+  if (request.method === 'PUT') {
+    const error = await saveStory(env, await readBody(request));
+    if (error !== null) return jsonError(400, error);
+  } else if (request.method !== 'GET') {
+    return jsonError(405, 'not allowed');
+  }
+  const story = await readStory(env);
+  const text = `${story.draft.premise}\n${story.draft.know}`;
+  return json({ ...story, spoilers: await storySpoilers(env, text), players: (await readPlayers(env)).map(toPlayerInfo) });
+}
+
+/** GET /api/waiting: the numbers beside the buttons on the first page. */
+async function handleWaiting(env: Env, viewer: Viewer): Promise<Response> {
+  const characters = await countWaiting(env, viewer);
+  if (viewer.role === 'gm') return json({ open: true, characters });
+  const story = toPlayerStory(await readStory(env), viewer.playerId);
+  return json({ open: true, characters, premise: story.state === 'shown' && story.read !== 'yes' });
 }
 
 const FILE_SUFFIX: Readonly<Record<WorldKind, string>> = {
@@ -267,10 +426,15 @@ async function handleNews(request: Request, env: Env, world: string, playerId: s
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const [api, area, rawName, part, extra] = new URL(request.url).pathname.split('/').slice(1);
-    if (api !== 'api' || extra !== undefined) return new Response('Not found', { status: 404 });
+    if (api !== 'api') return servePage(request, env);
+    if (extra !== undefined) return new Response('Not found', { status: 404 });
 
     if (area === 'auth' && rawName === undefined && request.method === 'POST') {
       return handleSignIn(request, env);
+    }
+
+    if (area === 'sign-out' && rawName === undefined && request.method === 'POST') {
+      return withCookie(json({ ok: true }), gmCookie('', 0));
     }
 
     // Says only that something was saved, so it needs no sign-in.
@@ -281,13 +445,35 @@ export default {
     const viewer = await identify(request, env);
     if (viewer === null) return jsonError(401, 'Sign in first.');
 
+    // For a GM who was already signed in before the cookie existed, or whose cookie is gone.
+    if (area === 'gm-pages' && rawName === undefined && request.method === 'POST') {
+      if (viewer.role !== 'gm') return new Response('Not found', { status: 404 });
+      const token = (request.headers.get('Authorization') ?? '').slice('Bearer '.length);
+      return withCookie(json({ ok: true }), gmCookie(token, GM_SESSION_SECONDS));
+    }
+
+    if (viewer.role === 'player' && ['story', 'waiting', 'characters'].includes(area ?? '') && !(await isOpenTo(env, viewer.playerId))) {
+      return area === 'waiting' ? json({ open: false }) : json({ closed: true, error: 'Your GM hasn’t opened this yet.' }, 403);
+    }
+
+    if (area === 'story' && rawName === undefined) return handleStory(request, env, viewer);
+
+    if (area === 'waiting' && rawName === undefined && request.method === 'GET') return handleWaiting(env, viewer);
+
+    if (area === 'characters') return handleCharacters(request, env, viewer, rawName, part);
+
+    if (area === 'character-settings' && rawName === undefined && viewer.role === 'gm' && request.method === 'PUT') {
+      await saveSettings(env, await readBody(request));
+      return json({ ok: true });
+    }
+
     if (area === 'players' && part === undefined) {
       if (viewer.role !== 'gm') return jsonError(403, 'Only the GM can do that.');
       return handlePlayers(request, env, rawName === undefined ? undefined : decodeURIComponent(rawName));
     }
 
-    if (area === 'npcs' && part === undefined) {
-      if (viewer.role !== 'gm') return jsonError(403, 'Only the GM can do that.');
+    // To a player, this address answers like one that doesn't exist.
+    if (area === 'npcs' && part === undefined && viewer.role === 'gm') {
       return handleNpcs(request, env, rawName);
     }
 

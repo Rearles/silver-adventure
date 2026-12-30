@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Character Creator</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Even if a typed text were ever drawn as markup, nothing in it could run. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="creator.css">
+</head><body>
+<a id="skip" href="#main">Skip to the page</a>
+<div id="top">
+<header id="head"><img id="face" alt="" hidden><div class="who"><h1><button type="button" id="home">Character Creator</button></h1><p id="nm" hidden></p></div><span class="gap"></span><span id="state"></span><button type="button" id="undo" hidden>Undo</button><button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button><nav id="links" aria-label="Pages"></nav></header>
+<div id="where" role="region" aria-label="This part" hidden></div>
+<nav id="steps" aria-label="The nine parts" hidden></nav>
+</div>
+<div id="bar" role="status" hidden></div>
+<div id="room"><main id="main" tabindex="-1"><p class="wait">Loading…</p></main><aside id="drawer" aria-label="Character Sheet" hidden></aside></div>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="status"></div><div id="told" class="away" role="status"></div>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+<script src="shared/rules.js"></script><script src="shared/spells.js"></script><script src="shared/faces.js"></script><script src="shared/sheet.js"></script>
+<script src="gear.js"></script><script src="words.js"></script><script src="spellwords.js"></script><script src="terms.js"></script>
+<script src="store.js"></script><script src="basics.js"></script><script src="tell.js"></script><script src="reminders.js"></script><script src="parts.js"></script><script src="gearlist.js"></script><script src="pages.js"></script><script src="pdf.js"></script><script src="creator.js"></script>
+</body></html>

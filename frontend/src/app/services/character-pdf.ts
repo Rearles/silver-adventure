@@ -3,7 +3,7 @@
  * in a hidden note on the first page of a filled-in character sheet. Null when there is none.
  * The file is only read in this browser and is not uploaded.
  */
-export async function readNpcPdf(file: Blob): Promise<unknown> {
+export async function readCharacterPdf(file: Blob): Promise<unknown> {
   // Only the GM needs the PDF reader, so it loads on first use. Loading the second file
   // makes the reader work inside the page, without starting a separate script.
   const [{ getDocument }] = await Promise.all([

@@ -13,7 +13,7 @@
       @if (worldIsEmpty()) {
         @if (isGmView()) {
           No one in this world yet. Add your first person with the
-          <strong>+ Person</strong> button above. It can be filled in from an NPC Creator PDF.
+          <strong>+ Person</strong> button above. {{ emptyWorldHint() }}
         } @else {
           This world has no one in it yet.
         }

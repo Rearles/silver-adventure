@@ -198,7 +198,7 @@ describe('the site API', () => {
       ['/api/npcs/a', 'DELETE'],
     ]) {
       const body = method === 'PUT' ? {} : undefined;
-      expect((await call(path, ann, method, body)).status).toBe(403);
+      expect((await call(path, ann, method, body)).status).toBe(404);
       expect((await call(path, '', method, body)).status).toBe(401);
     }
     expect((await call('/api/npcs/a', gm)).body).toEqual({ npc: { name: 'NPC a' } });

@@ -47,6 +47,8 @@ export class SessionService {
   }
 
   clear(): void {
+    // Also closes the pages that only the GM's browser may open.
+    if (this.isGm()) void fetch('/api/sign-out', { method: 'POST' })?.catch(() => undefined);
     this.session.set(null);
     try {
       localStorage.removeItem(STORAGE_KEY);

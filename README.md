@@ -41,10 +41,15 @@ npm run build          # production build
   such a PDF too. The new person starts hidden, and the stats and notes go into the GM notes,
   which are never sent to players. The PDF is read in the browser and isn't uploaded.
 - The **NPC Creator** (`frontend/public/npc-creator/`, plain scripts) builds NPCs by the game's
-  rules, saves them as fillable PDFs and sends them to a family tree. Anyone can open its
-  address, but it works only for the GM, and the NPCs are never sent to anyone else. Its
+  rules, saves them as fillable PDFs and sends them to a family tree. Only the GM can open its
+  address, and the NPCs are never sent to anyone else. Its
   rules are numbers and short notes with page references, not the rulebook's text. The GM can
   choose their own rulebook PDF there; it is kept in that browser only (`book.js`).
+- The **Character Creator** (`frontend/public/character-creator/`, plain scripts) takes a player through
+  the rulebook's nine steps. The GM opens it for each player under **Settings**, writes the premise that
+  players read first, sees every character while it is being made, and approves it (`gm/`, sent only to
+  the GM). A character reaches a family tree only if the GM adds it there. It shares `rules.js`,
+  `spells.js`, `faces.js` and `sheet.js` with the NPC Creator. Players are sent only their own characters and limits.
 - **Export** downloads everything as one file, and **Import** loads such a file as unsaved
   edits. A file with only some of the lists replaces only those.
 - Each person has a biography that everyone knows, plus an optional version for each

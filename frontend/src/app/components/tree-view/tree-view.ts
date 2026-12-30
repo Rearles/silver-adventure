@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { layoutTree } from '../../models/tree-layout';
 import { TreeDataService } from '../../services/tree-data.service';
+import { CreatorsService } from '../../services/creators.service';
 import { NewsService } from '../../services/news.service';
 import { VisibilityDialogService } from '../../services/visibility-dialog.service';
 import { ViewModeService } from '../../services/view-mode.service';
@@ -61,6 +62,8 @@ export class TreeView {
   readonly openDossier = output<string>();
 
   readonly isGmView = this.viewMode.isGmView;
+  private readonly creators = inject(CreatorsService);
+  readonly emptyWorldHint = computed(() => this.creators.words()?.emptyWorld ?? '');
   readonly selectedPersonId = this.viewMode.selectedPersonId;
   readonly highlightedPersonIds = this.viewMode.highlightedPersonIds;
 

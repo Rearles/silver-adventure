@@ -2,16 +2,18 @@
   // Cloudflare Workers deploy config. The name and bucket are those of the site this
   // one replaced, so it keeps that site's address and its GM_PASSWORD and SESSION_SECRET.
   // The old saved world stays in the bucket, unread (see fileKey in worker/index.ts).
-  // Static assets (the Angular build output) are served directly and take
-  // priority by default; any request that doesn't match a built file (e.g.
-  // everything under /api/*) falls through to the Worker script below. Paths
-  // are relative to this file, which lives in the Workers Build "Root
+  // Static assets are the Angular build output. The Worker sees every request
+  // first, because some pages are only for the GM (see servePage in
+  // worker/index.ts), and hands the rest on. Pictures never need that, so they
+  // are served directly. Paths are relative to this file, which lives in the Workers Build "Root
   // directory" (frontend/).
   "name": "age-of-aether-campaign",
   "compatibility_date": "2026-08-17",
   "main": "./worker/index.ts",
   "assets": {
-    "directory": "./dist/frontend/browser"
+    "directory": "./dist/frontend/browser",
+    "binding": "ASSETS",
+    "run_worker_first": ["/*", "!/silhouettes/*", "!/art/*"]
   },
   // Source of truth for world data (see frontend/worker/index.ts). Bucket is
   // created out-of-band via `wrangler r2 bucket create`, not by this config.

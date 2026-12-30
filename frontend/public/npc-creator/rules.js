@@ -157,21 +157,27 @@ function blank() {
     life: '', gear: [], contacts: []};
 }
 
-/* Works out every total and lists what breaks a rule ("rule") or what the book advises against ("advice"). */
-function work(b) {
+// What counts as clothing for Portly (p. 63).
+const CLOTHES = ['Worker\'s Outfit', 'Common Attire', 'Fancy Suit', 'Opulent Threads', 'Greatcoat or cloak', 'Longcoat', 'Oilskins', 'Arctic Outfit', 'Desert Outfit'];
+
+/* Works out every total and lists what breaks a rule ("rule") or what the book advises against ("advice").
+   R is what the GM allows: tenths of the money that must be spent, two slots at 5 or at 1, schools at Master.
+   Left out, the book's own numbers count, and two 5s or two 1s are only advice. */
+function work(b, R = {}) {
   const issues = [], bad = (step, text, page) => issues.push({kind: 'rule', step, text, page}), hint = (step, text, page) => issues.push({kind: 'advice', step, text, page});
-  const race = RACES[b.race], S = {...b.slots, race: race ? race.slot : 0};
+  const race = RACES[b.race], S = {...b.slots, race: race ? race.slot : num(b.slots.race)};
   const A = n => b.assets.filter(q => q.n === n), F = n => b.flaws.filter(q => q.n === n), rate = (l, n) => l(n).reduce((m, q) => Math.max(m, num(q.r)), 0);
   const human = b.race === 'Human' ? b.human.pick : '';
 
   const bpUsed = S.attr + S.skill + S.magic + S.race + S.res;
   if (!race) bad('race', 'Choose a race.', 18);
-  if (bpUsed > b.bp) bad('slots', `The slots cost ${bpUsed} build points and this NPC has ${b.bp}.`, 17);
+  if (bpUsed > b.bp) bad('slots', `The slots cost ${bpUsed} build points, and there are ${b.bp}.`, 17);
   else if (race && bpUsed < b.bp && bpUsed < 25) hint('slots', `${b.bp - bpUsed} build ${b.bp - bpUsed === 1 ? 'point is' : 'points are'} not used.`, 17);
   const all = Object.values(S);
-  if (b.bp <= 15) {
-    if (all.filter(x => x === 5).length > 1) hint('slots', 'Two slots at 5. The book asks GMs to forbid this.', 18);
-    if (all.filter(x => x === 1).length > 1) hint('slots', 'Two slots at 1. The book asks GMs to forbid this.', 18);
+  const twice = R.twos === false ? bad : hint;
+  if (b.bp <= 15 && !R.twos) {
+    if (all.filter(x => x === 5).length > 1) twice('slots', 'Two slots at 5. The book asks GMs to forbid this.', 18);
+    if (all.filter(x => x === 1).length > 1) twice('slots', 'Two slots at 1. The book asks GMs to forbid this.', 18);
   }
 
   // Qualities
@@ -229,7 +235,8 @@ function work(b) {
   if (S.magic === 5 && SCHOOLS.some(s => !mast[s])) bad('magic', 'A Conjurer needs at least Adept in all five schools.', 24);
   const masters = SCHOOLS.filter(s => mast[s] === 4).length;
   if (S.magic === 4 && masters > 1) bad('magic', 'A Mage can only be Master of one school.', 24);
-  if (masters > 3) hint('magic', 'The book suggests no more than 3 Master schools.', 24);
+  const most = R.masters ?? 3;
+  if (most && masters > most) hint('magic', `The book suggests no more than ${most} Master schools.`, 24);
   if (mHave || mUsed) over('magic', 'school points', mUsed, mHave, 24, true);
   const aff = A('Affinity')[0], [less, more] = AFFINITY[aff?.pick] || [];
   const price = x => { const s = x.s || CLASS[x.c]; return Math.max(1, num(x.f) - (s === less ? 1 : 0) + (s === more && num(aff.r) === 4 ? 1 : 0)); };
@@ -277,12 +284,13 @@ function work(b) {
   const credit = (anti ? 0 : 100) + (soc ? 500 : 0);
   const cPrice = c => CONTACT[0][num(c.i)] * CONTACT[1][num(c.l)] * CONTACT[2][num(c.a)] * (anti ? 2 : 1);
   const cSum = b.contacts.reduce((n, c) => n + cPrice(c), 0), cPay = Math.max(0, cSum - credit) * (soc === 6 ? .75 : 1);
-  const gear = b.gear.reduce((n, g) => n + num(g.q) * num(g.c), 0), life = LIFE[b.life] || 0;
-  const spent = gear + cPay + life, left = cash - spent;
+  const each = g => F('Portly').length && (g.k === 'a' || CLOTHES.includes(g.n)) ? Math.round(num(g.c) * 110) / 100 : num(g.c);
+  const gear = b.gear.reduce((n, g) => n + num(g.q) * each(g), 0), life = LIFE[b.life] || 0;
+  const spent = gear + cPay + life, left = cash - spent, keep = Math.round(cash * (10 - (R.tenths ?? 9))) / 10;
   if (!b.life) bad('res', 'Choose a lifestyle.', 27);
   if (spent > cash) bad('res', `${sc(spent - cash)} over budget.`, 27);
-  else if (left > cash * .1) bad('res', `${sc(left)} left. Only ${sc(cash * .1)} can be kept as cash.`, 27);
-  for (const g of b.gear) if (num(g.c) > third) bad('res', `${g.n || 'An item'} costs more than a third of the starting money, ${sc(third)}.`, 27);
+  else if (left > keep) bad('res', `${sc(left)} left. Only ${sc(keep)} can be kept as cash.`, 27);
+  for (const g of b.gear) if (each(g) > third) bad('res', `${g.n || 'An item'} costs more than a third of the starting money, ${sc(third)}.`, 27);
   for (const c of b.contacts) if (cPrice(c) > third && cPrice(c) > credit) bad('res', `The contact ${c.n || ''} costs more than a third of the starting money, ${sc(third)}.`.replace('  ', ' '), 27);
 
   // Derived
@@ -297,7 +305,7 @@ function work(b) {
 
   if (!b.name.trim()) hint('done', 'No name yet.', 27);
   return {S, bpUsed, net, have, exUsed, E, aSum, fSum, free, attr, aUsed, aHave, mast, mUsed, mHave, spUsed, spHave, price, skills, top, apt, aptUp, branches,
-    sUsed, sHave: POOL.skill[S.skill] + E.active * 2 + (human === 'skill' ? 4 : 0), kUsed, kHave, lUsed, lHave, un, edu, cash, third, credit, cPrice, cSum, cPay, gear, life, spent, left,
+    sUsed, sHave: POOL.skill[S.skill] + E.active * 2 + (human === 'skill' ? 4 : 0), kUsed, kHave, lUsed, lHave, un, edu, cash, third, credit, cPrice, cSum, cPay, each, gear, life, spent, left, keep,
     health, init, move, special, race, issues};
 }
-if (typeof module !== 'undefined') module.exports = {work, blank, die, sc, RACES, ASSETS, FLAWS, SKILLS, POOL, WEAPONS, ARMOR, ATTR, ATTRNAME, CLASS, SCHOOLS, LEVELS, LIFE, MAGIC, BRANCHES};
+if (typeof module !== 'undefined') module.exports = {CLOTHES, work, blank, die, sc, RACES, ASSETS, FLAWS, SKILLS, POOL, WEAPONS, ARMOR, ATTR, ATTRNAME, CLASS, SCHOOLS, LEVELS, LIFE, MAGIC, BRANCHES};

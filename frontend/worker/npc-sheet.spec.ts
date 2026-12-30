@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 
 /** The scripts share one page, so here they share one function. */
 async function sheet(change: (build: any) => void): Promise<any> {
-  const code = ['rules.js', 'sheet.js'].map((file) => readFileSync(at(file), 'utf8')).join('\n');
+  const code = ["const SHEET = { word: 'NPC', maker: 'NPC creator', key: 'AetherNPC' };", ...['rules.js', 'sheet.js'].map((file) => readFileSync(at(file), 'utf8'))].join('\n');
   const { blank, work, makeSheet } = runInThisContext(`(PDFLib, fontkit, module) => {${code}\nreturn {blank, work, makeSheet}; }`)(
     require('pdf-lib'),
     require('@pdf-lib/fontkit'),

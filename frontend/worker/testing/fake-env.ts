@@ -4,6 +4,8 @@ import { WorldRoom } from '../world-room';
 /** Enough of Cloudflare, in memory, to run the real Worker code in tests. */
 export function fakeEnv(settings: Pick<Env, 'GM_PASSWORD' | 'SESSION_SECRET' | 'PLAYERS'>) {
   const files = new Map<string, string>();
+  /** The built site, by address. */
+  const pages = new Map<string, string>();
   const rooms = new Map<string, WorldRoom>();
   const announcements: string[] = [];
 
@@ -22,11 +24,27 @@ export function fakeEnv(settings: Pick<Env, 'GM_PASSWORD' | 'SESSION_SECRET' | '
     return new WorldRoom(ctx as unknown as DurableObjectState, env);
   };
 
+  // Like R2: every saved version has a mark, and a save can insist on the version it read.
+  const marks = new Map<string, string>();
+  let saves = 0;
+
   const env = {
     ...settings,
+    ASSETS: {
+      fetch: async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        return pages.has(path) ? new Response(pages.get(path)) : new Response('', { status: 404 });
+      },
+    },
     WORLD_BUCKET: {
-      get: async (key: string) => (files.has(key) ? { text: async () => files.get(key) } : null),
-      put: async (key: string, value: string) => void files.set(key, value),
+      get: async (key: string) => (files.has(key) ? { text: async () => files.get(key), etag: marks.get(key) ?? 'first' } : null),
+      put: async (key: string, value: string, options?: { onlyIf?: { etagMatches?: string } }) => {
+        const wanted = options?.onlyIf?.etagMatches;
+        if (wanted !== undefined && wanted !== (marks.get(key) ?? 'first')) return null;
+        files.set(key, value);
+        marks.set(key, String((saves += 1)));
+        return {};
+      },
       delete: async (key: string) => void files.delete(key),
       // Two at a time, so that paging is tried out too.
       list: async ({ prefix, cursor }: { prefix: string; cursor?: string }) => {
@@ -47,5 +65,5 @@ export function fakeEnv(settings: Pick<Env, 'GM_PASSWORD' | 'SESSION_SECRET' | '
     },
   } as unknown as Env;
 
-  return { env, files, announcements };
+  return { env, files, pages, announcements };
 }

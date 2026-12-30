@@ -1,0 +1,13 @@
+/* Only what the GM's pages have and the players' page doesn't. */
+.sheet .cel:disabled{border-style:solid;color:var(--ink)}.sheet .link:disabled{color:var(--ink);text-decoration:none;border:0}
+.plist{width:100%;border-collapse:collapse}.plist td,.plist th{border-top:1px solid var(--line);padding:12px 8px;text-align:left;vertical-align:top}.plist thead th{border-top:0}.plist small{display:block}
+.range{display:flex;align-items:center;gap:12px}.range input{flex:1;min-width:120px;padding:0;border:0;background:none;accent-color:var(--green)}.range b{white-space:nowrap;min-width:7.2em}
+.sw{display:inline-flex}.sw button+button{margin-left:-1px}
+.lim{border-left:5px solid var(--bad)}.lim ul{margin:6px 0}
+.cmt{display:grid;gap:8px}.cmt select{max-width:320px}
+.outs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 18px}.outs label{display:flex;gap:10px;align-items:center;min-height:44px}
+.set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:center;border-top:1px solid var(--line);padding:12px 0}.set:first-of-type{border-top:0}.set .num{width:150px}
+.pl{border-top:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:10px 24px}.pl:first-of-type{border-top:0}.pl .r{display:grid;gap:10px}.pl .r>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:4px 16px;align-items:center}
+textarea.big{min-height:190px}label.nm{display:grid;gap:6px;font-weight:700}label.nm textarea,label.nm input{font-weight:400}
+@media(max-width:759px){.plist thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.plist tr{display:block;border-top:1px solid var(--line);padding:12px 0}.plist td,.plist th{display:block;border:0;padding:3px 0}.pl,.pl .r>div,.set{grid-template-columns:minmax(0,1fr)}}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:2px 14px;border:1px solid var(--strong);text-decoration:none}a.btn:hover{background:var(--deep)}
