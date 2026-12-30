@@ -143,10 +143,12 @@ async function route() {
 }
 /* A saved character is let go of when a page about all of them opens. */
 async function letGo() { if (mode === 'gm' && !await leave()) return false; if (page === 'c' && !locked() && VIEW[part] && !b.ui.seen.includes(part)) { b.ui.seen.push(part); keep(); } if (dirty) await flush(); return true; }
+// "Choose for me". Nobody else's page asks for these files.
+const chooseFiles = async () => { if (R.choose) { await load('choose.js', 'choose-js'); await load('choose-ui.js', 'choose-ui'); } };
 async function openOne(id, how) {
   if (rec && dirty) await flush(); mode = '';
   const r = await store.call('characters/' + id); if (!r.ok) { page = 'list'; part = ''; rec = b = null; if (r.status === 403) { notOpen(); return false; } $('main').innerHTML = `<h2 tabindex="-1">${r.status === 404 ? 'This character isn’t here' : r.status === 401 ? 'Your sign-in has run out' : 'This could not be loaded'}</h2><p>${r.status === 404 ? 'It may have been deleted.' : r.status === 401 ? SIGNEDOUT() : 'Check your connection and try again.'}</p><div class="pick"><button type="button" data-goto="${isGm ? 'gm' : ''}">${isGm ? 'Back to player characters' : 'Your characters'}</button><button type="button" data-again>Try again</button></div>`; top_(); return false; }
-  if (isGm) { const s = await store.call('characters'); await load('gm/rules.js', 'gm-rules'); R = rulesOf(s.settings, r.character.owner); mode = how === 'suggest' ? 'suggest' : 'gm'; if (mode === 'gm') { await store.act(id, 'hold'); clearInterval(hold); hold = setInterval(() => store.act(id, 'hold'), 60000); } }
+  if (isGm) { const s = await store.call('characters'); await load('gm/rules.js', 'gm-rules'); R = rulesOf(s.settings, r.character.owner); await chooseFiles(); mode = how === 'suggest' ? 'suggest' : 'gm'; if (mode === 'gm') { await store.act(id, 'hold'); clearInterval(hold); hold = setInterval(() => store.act(id, 'hold'), 60000); } }
   rec = null; opened = new Set(); school = ''; note = r.character.note || ''; took(r.character, true); if (!list.some(x => x.id === id)) list.push(rec);
   if (mode === 'suggest' && rec.suggestion) { b = tidy(rec.suggestion.build); w = work(b, R); settle(); }
   if (b.bp !== R.bp && !locked() && R.bp) { b.bp = R.bp; w = work(b, R); now = shot(); }
@@ -158,7 +160,7 @@ const load = (src, id) => $(id) ? null : new Promise(ok => { const s = Object.as
 async function lists() {
   const [a, z] = await Promise.all([store.call('characters'), store.call('story')]);
   if (a.status === 403 || z.status === 403) return notOpen(); if (a.ok) { list = a.characters.sort((x, y) => y.saved - x.saved); gone = a.deleted; R = a.rules || R; } if (z.ok) story = z; if (page !== 'c') bar_(a.status === 401 ? SIGNEDOUT() : a.ok ? '' : 'Your characters can’t be reached. Check your connection. <button type="button" data-again>Try again</button>');
-  if (R.choose) { await load('choose.js', 'choose-js'); await load('choose-ui.js', 'choose-ui'); }
+  await chooseFiles();
 }
 function notOpen() { page = 'closed'; part = ''; b = w = rec = null; $('main').innerHTML = `<h2 tabindex="-1">Your GM hasn’t opened this yet</h2><p>Ask your GM about it, then come back.</p><p><a href="${ROOT}">Family Trees</a></p>`; $('steps').hidden = $('where').hidden = $('undo').hidden = $('nm').hidden = true; $('links').innerHTML = ''; bar_(''); }
 
