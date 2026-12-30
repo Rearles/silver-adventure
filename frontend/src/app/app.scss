@@ -49,6 +49,14 @@
   font-size: 19px;
 }
 
+/* The GM's row of buttons has to fit on one line of an ordinary laptop. */
+@media (min-width: 901px) {
+  header .btn {
+    padding: 5px 8px;
+    font-size: 15px;
+  }
+}
+
 .view-as {
   display: flex;
   align-items: center;
