@@ -119,21 +119,21 @@ const size = () => { const h = $('head').offsetHeight, low = innerWidth < 1000 |
 let resizeWait = 0; addEventListener('resize', () => { clearTimeout(resizeWait); resizeWait = setTimeout(() => { if (page) top_(); }, 120); });
 
 /* ---- where to go ---- */
-const goto = h => { if (h === 'gm') { leave().then(ok => { if (ok) location.href = 'gm/' + (rec ? '#c/' + rec.id : ''); }); return; } if ('#' + h === (location.hash || '#')) return route(); location.hash = h; };
+const goto = h => { if (h === 'gm') { leave().then(ok => { if (ok) location.href = rec ? 'gm/#c/' + encodeURIComponent(rec.id) : 'gm/'; }); return; } if ('#' + h === (location.hash || '#')) return route(); location.hash = h; };
 const go = s => goto(`${mode === 'suggest' ? 'suggest' : 'c'}/${rec.id}/${s}`);
 let target = null, hold = 0;
 async function leave() { if (mode === 'gm') { if (!await flush() && dirty) { toast('Not saved yet. Try again in a moment.'); return false; } clearInterval(hold); await store.act(rec.id, 'release'); } dirty = false; mode = ''; return true; }
 const TITLES = {list: 'Your characters', premise: 'Premise', checks: 'What is different', steps: 'Steps', map: 'From 1 to 9', terms: 'Age of Aether terms', sheet: 'Character Sheet', play: 'Your checks', changes: 'Changes requested'};
 async function route() {
   const [p = '', id = '', s = ''] = location.hash.slice(1).split('/'), was = [page, part]; $('links').classList.remove('on'); $('menu').setAttribute('aria-expanded', 'false'); $('steps').classList.remove('all'); $('toast').classList.remove('on'); $('toast').textContent = '';
-  if (isGm && (!p || p === 'premise')) return location.replace('gm/' + (p ? '#premise' : ''));
+  if (isGm && (!p || p === 'premise')) return location.replace(p ? 'gm/#premise' : 'gm/');
   if (p === 'c' || p === 'suggest') {
     if (rec?.id !== id || !b || p === 'suggest' && mode !== 'suggest') { if (!await open(id, p)) return; }
     if (part && VIEW[part] && was[0] === 'c' && s !== part && !locked()) { if (!b.ui.seen.includes(part)) { b.ui.seen.push(part); keep(); } }
-    page = 'c'; const S = VIEW[s] || ['sheet', 'play', 'changes'].includes(s) ? s : b.ui.last; revisited = b.ui.seen.includes(S);
+    page = 'c'; const S = Object.hasOwn(VIEW, s) || ['sheet', 'play', 'changes'].includes(s) ? s : b.ui.last; revisited = b.ui.seen.includes(S);
     if (part !== S) { item = ''; comparing = []; qfind = sfind = spfind = gfind = qgroup = ''; allRaces = false; } part = S;
     if (VIEW[S] && b.ui.last !== S && !locked()) { b.ui.last = S; keep(); }
-  } else { if (rec && !await letGo()) return; page = PAGES[p] && !['sheet', 'play', 'changes'].includes(p) ? p : 'list'; part = ''; if (page === 'list') await lists(); }
+  } else { if (rec && !await letGo()) return; page = Object.hasOwn(PAGES, p) && !['sheet', 'play', 'changes'].includes(p) ? p : 'list'; part = ''; if (page === 'list') await lists(); }
   document.title = `${page === 'c' ? VIEW[part] ? nameOf(part) : TITLES[part] : TITLES[page]} · Character Creator`; bar_(banner());
   const el = target; target = null; if (el) { const m = el.match(/^e-((race|attr|skill|gear|assets|flaws|spell):.+)$/); if (m) { item = m[1]; if (m[2] === 'assets' || m[2] === 'flaws') { quals = m[2]; qgroup = ''; } if (m[2] === 'race') allRaces = RACES[m[1].slice(5)]?.slot !== b.slots.race; if (m[2] === 'skill') { skills = 'all'; sfind = ''; } } if (el === 'e-know' || el === 'e-langs') opened.add(el.slice(2)); }
   paint(true);
@@ -174,7 +174,7 @@ async function edit(fn, {weigh, yes = 'Change it', keepIt = 'Keep it as it is', 
 }
 /* The numbers of this part, read out after a change. */
 function tellPoints() {
-  const t = {slots: () => `${w.bpUsed} of ${b.bp} Build Points spent.`, qual: () => w.net < 0 ? `${w.aHave} Attribute Points.` : `${w.have - w.exUsed} extra Flaw points left.`, attr: () => `${w.aHave - w.aUsed} Attribute Points left. Health ${w.health}.`, magic: () => `${w.mHave - w.mUsed} School Mastery Points and ${w.spHave - w.spUsed} Spell Points left.`, skill: () => `${w.sHave - w.sUsed} Active Skill Points, ${w.kHave - w.kUsed} Knowledge Skill Points and ${w.lHave - w.lUsed} Language Skill Points left.`, res: () => `${sc(w.left)} left.`}[part]; if (t) say(t());
+  const t = {slots: () => `${w.bpUsed} of ${b.bp} Build Points spent.`, qual: () => w.net < 0 ? `${w.aHave} Attribute Points.` : `${w.have - w.exUsed} extra Flaw points left.`, attr: () => `${w.aHave - w.aUsed} Attribute Points left. Health ${w.health}.`, magic: () => `${w.mHave - w.mUsed} School Mastery Points and ${w.spHave - w.spUsed} Spell Points left.`, skill: () => `${w.sHave - w.sUsed} Active Skill Points, ${w.kHave - w.kUsed} Knowledge Skill Points and ${w.lHave - w.lUsed} Language Skill Points left.`, res: () => `${sc(w.left)} left.`}; if (Object.hasOwn(t, part) && typeof t[part] === 'function') say(t[part]());
 }
 const setRace = r => c => { c.race = r; c.slots.race = RACES[r].slot; if (r !== 'Human') c.human.pick = ''; };
 const setSlot = (k, n) => c => {

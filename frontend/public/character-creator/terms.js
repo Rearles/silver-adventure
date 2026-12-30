@@ -66,7 +66,7 @@ const CORE = [
   ["Dual, astral and physical spells", /\b(?:[Dd]ual|[Aa]stral|[Pp]hysical)(?: and astral)? spells?\b/g, "Where a spell exists. Physical spells affect things of the physical world, astral spells affect essences and beings of the Astral Dimension, and dual spells exist in both.", "magic", "102"]
 ];
 // Names from the book's lists, taken from the words this page already uses for them.
-const named = (l, part, page, say) => l.map(([k, x]) => [k, new RegExp('\\b' + k.replace(/-/g, '\\-') + '\\b', 'g'), say(k, x), part, page(x, k)]);
+const named = (l, part, page, say) => l.map(([k, x]) => [k, new RegExp('\\b' + k.replace(/[\\^$.*+?()[\]{}|-]/g, '\\$&') + '\\b', 'g'), say(k, x), part, page(x, k)]);
 const TERMS = [...CORE,
   ...Object.entries(ATTRWORDS).map(([a, x]) => [ATTRNAME[a], new RegExp(`\\b${ATTRNAME[a]}\\b|\\b${a}\\b`, 'g'), `${x[0]}. Rolled for ${x[1]}. ${a} on the sheet.`, 'attr', '22, 23']),
   ...named(Object.entries(SCHOOLWORDS), 'magic', () => '25', (k, x) => `A school of magic, and the skill that casts it. ${x[0]}.`),
