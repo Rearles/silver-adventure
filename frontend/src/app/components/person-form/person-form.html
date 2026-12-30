@@ -7,8 +7,17 @@
   <div class="form-body">
     @if (!isEditing()) {
       <div class="from-pdf">
-        <button type="button" class="btn" (click)="pdfFile.click()">Fill in from an NPC creator PDF</button>
+        <button type="button" class="btn" (click)="pdfFile.click()">{{ words()?.fillIn }}</button>
         <input #pdfFile type="file" accept=".pdf,application/pdf" hidden (change)="onChoosePdf(pdfFile)" />
+        @if (approved().length > 0) {
+          <label for="pf-character">Or from an approved player character</label>
+          <select id="pf-character" #character (change)="onChooseCharacter(character.value)">
+            <option value="">Choose one</option>
+            @for (one of approved(); track one.id) {
+              <option [value]="one.id">{{ one.name }}{{ one.owner === '' ? '' : ', from ' + one.owner }}</option>
+            }
+          </select>
+        }
         @if (pdfMessage(); as text) {
           <p class="hint" role="status">{{ text }}</p>
         }

@@ -5,7 +5,7 @@ type AuthEnv = Pick<Env, 'GM_PASSWORD' | 'SESSION_SECRET'>;
 
 const HOUR = 60 * 60;
 /** Long enough for a game session. */
-const GM_SESSION_SECONDS = 12 * HOUR;
+export const GM_SESSION_SECONDS = 12 * HOUR;
 /** Players stay signed in between games. */
 const PLAYER_SESSION_SECONDS = 14 * 24 * HOUR;
 

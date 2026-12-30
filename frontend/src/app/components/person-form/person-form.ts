@@ -8,7 +8,10 @@ import {
 } from '@angular/forms';
 import { type Audience, EVERYONE, audienceFields, parentageAudience, parentageFields } from '../../models/audience';
 import { npcDraft } from '../../models/npc';
-import { readNpcPdf } from '../../services/npc-pdf';
+import { CreatorsService } from '../../services/creators.service';
+import type { ApprovedCharacter, MadeCharacter } from '../../services/gm-only';
+import { PlayersService } from '../../services/players.service';
+import { SessionService } from '../../services/session.service';
 import { houseLabel } from '../../models/labels';
 import type { GmNotes, Person } from '../../models/person';
 import { SILHOUETTES, silhouetteUrl } from '../../models/silhouettes';
@@ -59,13 +62,16 @@ export class PersonForm {
   private readonly viewMode = inject(ViewModeService);
   private readonly treeData = inject(TreeDataService);
   private readonly formBuilder = inject(FormBuilder);
+  private readonly creators = inject(CreatorsService);
+  private readonly players = inject(PlayersService);
+  private readonly session = inject(SessionService);
 
   /** `null` opens the form for a brand-new person. */
   readonly personId = input<string | null>(null);
-  /** An NPC creator PDF to start a new person from. */
+  /** A character's PDF to start a new person from. */
   readonly pdf = input<File | null>(null);
-  /** The same data, straight from the NPC Creator. */
-  readonly npc = input<unknown>(null);
+  /** The same data, straight from one of the creators. */
+  readonly made = input<MadeCharacter | null>(null);
   readonly closed = output<void>();
   readonly saved = output<string>();
 
@@ -106,6 +112,10 @@ export class PersonForm {
   /** What happened to the last PDF. */
   readonly pdfMessage = signal<string>('');
 
+  readonly words = this.creators.words;
+  /** Approved player characters. Whether one belongs on a family tree is the GM's choice alone. */
+  readonly approved = signal<ApprovedCharacter[]>([]);
+
   readonly silhouettes = SILHOUETTES;
   readonly silhouetteUrl = silhouetteUrl;
 
@@ -145,9 +155,10 @@ export class PersonForm {
       if (id === null) {
         this.resetForNew();
         const pdf = this.pdf();
-        const npc = this.npc();
+        const made = this.made();
+        untracked(() => void this.findApproved());
         if (pdf !== null) void this.fillFrom(pdf);
-        else if (npc !== null) this.fillWith(npc, 'the NPC Creator');
+        else if (made !== null) this.fillWith(made, made.source);
         return;
       }
       const person = this.treeData.personById(id);
@@ -233,7 +244,8 @@ export class PersonForm {
     this.pdfMessage.set('Reading the PDF...');
     let data: unknown;
     try {
-      data = await readNpcPdf(file);
+      const { readCharacterPdf } = await import('../../services/character-pdf');
+      data = await readCharacterPdf(file);
     } catch {
       this.pdfMessage.set('The PDF reader did not load. Check your connection and try again.');
       return;
@@ -241,10 +253,30 @@ export class PersonForm {
     this.fillWith(data, 'the PDF');
   }
 
+  private async findApproved(): Promise<void> {
+    try {
+      const found = (await this.creators.gmOnly()?.approvedCharacters(this.session.token())) ?? [];
+      const names = new Map(this.players.players().map(({ id, name }) => [id, name]));
+      this.approved.set(found.map((one) => ({ ...one, owner: names.get(one.owner) ?? '' })));
+    } catch {
+      this.approved.set([]);
+    }
+  }
+
+  async onChooseCharacter(id: string): Promise<void> {
+    if (id === '') return;
+    try {
+      const made = await this.creators.gmOnly()!.readCharacter(id, this.session.token());
+      this.fillWith(made, made.source);
+    } catch {
+      this.pdfMessage.set('That character could not be loaded. Check your connection and try again.');
+    }
+  }
+
   private fillWith(data: unknown, source: string): void {
     const npc = npcDraft(data, untracked(this.nations));
     if (npc === null) {
-      this.pdfMessage.set('That PDF holds no NPC. Use one saved by your NPC creator.');
+      this.pdfMessage.set(untracked(this.words)?.notOne ?? '');
       return;
     }
     const { name, title, house, nation, home, silhouette, silhouetteFlipped, gmNotes } = npc;
@@ -255,7 +287,7 @@ export class PersonForm {
       .some((person) => person.name.toLowerCase() === name.toLowerCase() && person.house === house);
     this.pdfMessage.set(
       [
-        `Filled in ${name === '' ? 'the NPC' : name} from ${source}, hidden from all players.`,
+        `Filled in ${name === '' ? untracked(this.words)?.nobody : name} from ${source}, hidden from all players.`,
         'The stats, looks and notes go into the GM notes.',
         house === '' ? (home === '' ? 'They have no house yet, so choose one.' : `${home} is not on this site, so choose a house.`) : '',
         twin ? `${houseLabel(house)} already has someone called ${name}. This adds a second one.` : '',

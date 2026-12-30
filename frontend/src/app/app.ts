@@ -19,7 +19,9 @@ import { NewsService } from './services/news.service';
 import { VisibilityDialog } from './components/visibility-dialog/visibility-dialog';
 import { houseLabel } from './models/labels';
 import { findMentions } from './models/mentions';
+import { CreatorsService } from './services/creators.service';
 import { downloadTextFile } from './services/file-export';
+import type { MadeCharacter } from './services/gm-only';
 import { LoreDataService } from './services/lore-data.service';
 import { LoreUiService } from './services/lore-ui.service';
 import { PlayersService } from './services/players.service';
@@ -32,10 +34,10 @@ import { ViewModeService } from './services/view-mode.service';
 /** `null` = closed; `{ id: null }` = adding; `{ id }` = editing that person. */
 interface FormTarget {
   id: string | null;
-  /** An NPC creator PDF to start the new person from. */
+  /** A character's PDF to start the new person from. */
   pdf?: File;
-  /** The same, straight from the NPC Creator. */
-  npc?: unknown;
+  /** The same, straight from one of the creators. */
+  made?: MadeCharacter;
 }
 
 function postWorld(path: string, body: string, token: string): Promise<Response> {
@@ -88,6 +90,7 @@ export class App {
   private readonly session = inject(SessionService);
   private readonly playersService = inject(PlayersService);
 
+  readonly creators = inject(CreatorsService);
   private readonly news = inject(NewsService);
   private readonly visibilityDialog = inject(VisibilityDialogService);
 
@@ -184,6 +187,8 @@ export class App {
           if (token !== null) void data.load();
         }
         this.playersService.reset();
+        this.creators.reset();
+        if (token !== null) void this.creators.load();
         this.news.reset();
         if (this.session.isGm()) void this.playersService.load();
       });
@@ -191,28 +196,22 @@ export class App {
 
     // Comes after the one above, which starts the loading that this waits for.
     effect(() => {
-      if (this.session.isGm() && !this.datasets.some((data) => data.loading())) untracked(() => void this.takeNpc());
+      if (this.creators.gmOnly() !== null && !this.datasets.some((data) => data.loading())) untracked(() => void this.takeMade());
     });
   }
 
   /**
-   * "Add to a family tree" in the NPC Creator comes here with the NPC's id. It waits for a
-   * GM and for the houses, and then opens the form, filled in.
+   * "Add to a family tree" in either creator comes here with an id. It waits for a GM and for
+   * the houses, and then opens the form, filled in.
    */
-  private async takeNpc(): Promise<void> {
-    const id = /^#npc=([\w-]+)$/.exec(location.hash)?.[1];
-    if (id === undefined) return;
+  private async takeMade(): Promise<void> {
+    const from = this.creators.gmOnly()?.addressed(location.hash);
+    if (from == null) return;
     history.replaceState(null, '', location.pathname + location.search);
     try {
-      const response = await fetch(`/api/npcs/${id}`, {
-        cache: 'no-store',
-        headers: { Authorization: `Bearer ${this.session.token()}` },
-      });
-      if (!response.ok) throw new Error(String(response.status));
-      const { npc } = (await response.json()) as { npc: { house?: string; nation?: string } };
-      this.formTarget.set({ id: null, npc: { home: npc.house || npc.nation, build: npc } });
+      this.formTarget.set({ id: null, made: await from.read(from.id, this.session.token()) });
     } catch {
-      this.statusMessage.set('That NPC could not be loaded. Go back to the NPC Creator and try again.');
+      this.statusMessage.set(from.notLoaded);
     }
   }
 
@@ -336,7 +335,7 @@ export class App {
     );
   }
 
-  /** An NPC creator PDF adds one person. Any other file is taken as a backup. */
+  /** A character's PDF adds one person. Any other file is taken as a backup. */
   async onImport(field: HTMLInputElement): Promise<void> {
     const file = field.files?.[0];
     if (file !== undefined && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name))) {

@@ -32,7 +32,7 @@
           Save{{ dirty() ? ' *' : '' }}
         </button>
         <button type="button" class="btn" title="Download everything as one file" (click)="onExportBackup()">Export</button>
-        <button type="button" class="btn" title="Load an NPC creator PDF as a new person, or a file made with Export" (click)="backup.click()">Import</button>
+        <button type="button" class="btn" [title]="creators.words()?.importTitle ?? ''" (click)="backup.click()">Import</button>
         <input #backup type="file" accept=".pdf,.json,application/pdf,application/json" hidden (change)="onImport(backup)" />
       }
 
@@ -44,8 +44,17 @@
         Lore
       </button>
 
+      @if (creators.open()) {
+        <a class="btn" href="character-creator/#premise">Premise{{ creators.premiseIsNew() ? ', new' : '' }}</a>
+        <a class="btn" href="character-creator/">
+          Character Creator{{ creators.waiting() > 0 ? (isGm() ? ', ' + creators.waiting() + ' waiting' : ', ' + creators.waiting() + ' new') : '' }}
+        </a>
+      }
+
       @if (isGm()) {
-        <a class="btn" href="npc-creator/">NPC Creator</a>
+        @if (creators.words()?.link; as link) {
+          <a class="btn" [href]="link.href">{{ link.text }}</a>
+        }
         <button type="button" class="btn" (click)="showLogins.set(true)">Player logins</button>
         <label class="view-as">
           View as
@@ -117,7 +126,7 @@
     @if (formTarget(); as target) {
       <div class="overlay" (click)="onCloseForm()"></div>
       <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Person details">
-        <app-person-form [personId]="target.id" [pdf]="target.pdf ?? null" [npc]="target.npc ?? null" (saved)="onPersonSaved($event)" (closed)="onCloseForm()" />
+        <app-person-form [personId]="target.id" [pdf]="target.pdf ?? null" [made]="target.made ?? null" (saved)="onPersonSaved($event)" (closed)="onCloseForm()" />
       </div>
     }
 

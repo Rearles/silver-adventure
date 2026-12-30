@@ -1,5 +1,6 @@
-// Draws the finished NPC as a fillable PDF in the player site's look: parchment, IM Fell type, black cut paper.
-// The layout is this page's own, not a copy of the publisher's sheet. Art and its sources: CREDITS.md in the repository
+// Draws a finished character as a fillable PDF in the player site's look: parchment, IM Fell type, black cut paper.
+// The layout is this page's own, not a copy of the publisher's sheet. Art and its sources: CREDITS.md in the repository.
+// Each page that uses it says what the sheet is called and what it is marked as, in SHEET.
 async function makeSheet(b, w, home, fonts, art = {}) {
   const {PDFDocument, StandardFonts, rgb, PDFHexString, PDFName, TextAlignment, LineCapStyle} = PDFLib;
   const pdf = await PDFDocument.create();
@@ -100,7 +101,7 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   let col = 0, topY = y - 8, cy = topY; const low = 66;
   const next = () => { if (col === 0) col = 1; else { newPage(); col = 0; topY = H - 36; } cy = topY; };
   const cx = () => M + col * (CW + GAP);
-  const heading = t => { text(t, cx(), cy - 17, 18); swell(cx(), cy - 23, CW, 2); cy -= 26; };
+  const heading = title => { const t = SHEET.names?.[title] || title; text(t, cx(), cy - 17, 18); swell(cx(), cy - 23, CW, 2); cy -= 26; };
   async function table(title, cols, rows, spare = 0) {
     const all = [...rows, ...Array.from({length: spare}, () => cols.map(() => ''))];
     const rh = 16, tot = cols.reduce((n, c) => n + c[1], 0);
@@ -161,12 +162,12 @@ async function makeSheet(b, w, home, fonts, art = {}) {
   heading('Notes'); page.drawRectangle({x: cx(), y: cy - need, width: CW, height: need, color: PANEL});
   await field('Notes', b.notes, cx() + 2, cy - need + 1, CW - 4, need - 3, {lines: true, size: 11}); line(cx(), cy - need, cx() + CW, cy - need, .4, HAIR);
 
-  pages.forEach((p, i) => { page = p; const s = `${b.name || 'NPC'}, page ${i + 1} of ${pages.length}`; try { text(s, M, 33, 10, ital, SOFT); } catch { text(`Page ${i + 1} of ${pages.length}`, M, 33, 10, ital, SOFT); } });
+  pages.forEach((p, i) => { page = p; const s = `${b.name || SHEET.word}, page ${i + 1} of ${pages.length}`; try { text(s, M, 33, 10, ital, SOFT); } catch { text(`Page ${i + 1} of ${pages.length}`, M, 33, 10, ital, SOFT); } });
   // Readers look here for the fonts when someone types into a field
   form.acroForm.dict.set(PDFName.of('DR'), pdf.context.obj({Font: {Fell: typed.ref, ...(wide ? {[wide.name]: wide.ref} : {})}}));
-  pdf.setTitle(b.name || 'NPC'); pdf.setCreator('NPC creator'); pdf.setProducer('NPC creator');
+  pdf.setTitle(b.name || SHEET.word); pdf.setCreator(SHEET.maker); pdf.setProducer(SHEET.maker);
   // The build travels inside the file, so another page can read it back without retyping.
   const info = pdf.context.lookup(pdf.context.trailerInfo.Info);
-  info.set(PDFName.of('AetherNPC'), PDFHexString.fromText(JSON.stringify({v: 1, home, build: b})));
+  info.set(PDFName.of(SHEET.key), PDFHexString.fromText(JSON.stringify({v: 1, home, build: b})));
   return pdf.save({updateFieldAppearances: false});
 }

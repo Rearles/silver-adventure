@@ -53,6 +53,31 @@
                 "glob": "libre-baskerville-latin*-@(400|700)-normal.woff2",
                 "input": "node_modules/@fontsource/libre-baskerville/files",
                 "output": "npc-creator/lib"
+              },
+              {
+                "glob": "{rules,spells,faces,sheet}.js",
+                "input": "public/npc-creator",
+                "output": "character-creator/shared"
+              },
+              {
+                "glob": "fell{,-italic}.ttf",
+                "input": "public/npc-creator",
+                "output": "character-creator/shared"
+              },
+              {
+                "glob": "pdf-lib.min.js",
+                "input": "node_modules/pdf-lib/dist",
+                "output": "character-creator/shared"
+              },
+              {
+                "glob": "fontkit.umd.min.js",
+                "input": "node_modules/@pdf-lib/fontkit/dist",
+                "output": "character-creator/shared"
+              },
+              {
+                "glob": "libre-baskerville-latin*-@(400|700)-normal.woff2",
+                "input": "node_modules/@fontsource/libre-baskerville/files",
+                "output": "character-creator/shared"
               }
             ],
             "styles": [

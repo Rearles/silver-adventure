@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { SILHOUETTES, silhouetteUrl } from './models/silhouettes';
+import { CreatorsService } from './services/creators.service';
 import { SessionService } from './services/session.service';
 import { TreeDataService } from './services/tree-data.service';
 import { ViewModeService } from './services/view-mode.service';
@@ -90,6 +91,13 @@ const worldEvents = {
   ],
 };
 
+const APPROVED = {
+  id: 'c1',
+  owner: 'ann',
+  state: 'approved',
+  build: { name: 'Test character', race: 'Elf', family: 'House HouseA', attr: {}, secret: 'FOR-THE-GM', story: 'BACKSTORY' },
+};
+
 function stubFetch(): void {
   vi.stubGlobal(
     'fetch',
@@ -105,6 +113,13 @@ function stubFetch(): void {
             ? { nations: [{ name: 'NationB', houses: ['Empty', 'Other'] }] }
           : url === '/api/npcs/abc'
             ? { npc: { name: 'From the creator', house: 'HouseA', attr: {} } }
+          : url === '/api/waiting'
+            ? { open: true, characters: 2, premise: false }
+          : url === '/api/characters' || url === '/api/characters/c1'
+            ? {
+                characters: [APPROVED, { ...APPROVED, id: 'c2', state: 'progress', build: { name: 'Not yet' } }],
+                character: APPROVED,
+              }
           : url === '/api/players'
             ? { players: ['Ann', 'Bob'].map((name) => ({ id: name.toLowerCase(), name, hasPassword: true })) }
             : worldPeople;
@@ -119,6 +134,11 @@ function stubFetch(): void {
 async function createApp() {
   TestBed.inject(SessionService).set({ token: 'good', role: 'gm', name: 'GM' });
   const fixture = TestBed.createComponent(App);
+  fixture.detectChanges();
+  // What only the GM gets arrives a moment after signing in.
+  await vi.waitFor(() =>
+    expect(TestBed.inject(CreatorsService).words() !== null || !TestBed.inject(SessionService).isGm()).toBe(true),
+  );
   await settle(fixture);
   return fixture;
 }
@@ -424,7 +444,7 @@ describe('App', () => {
     root.querySelector<HTMLButtonElement>('app-quick-reveal .players button')?.click();
     await settle(fixture);
 
-    const sent = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    const sent = vi.mocked(fetch).mock.calls.filter(([url, init]) => init?.method === 'POST' && url !== '/api/gm-pages');
     expect(sent.map(([url]) => url)).toEqual(['/api/world/world/audience']);
     expect(JSON.parse(String(sent[0][1]?.body))).toEqual({
       kind: 'person', id: 'p2', audience: { visibility: 'hidden', visibleTo: ['ann'] },
@@ -551,6 +571,27 @@ describe('App', () => {
     expect(location.hash).toBe('');
   });
 
+  it('adds an approved player character only when the GM picks one', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const links = [...root.querySelectorAll('a')].map((a) => a.textContent?.trim());
+    expect(links).toEqual(expect.arrayContaining(['Premise', 'Character Creator, 2 waiting', 'NPC Creator']));
+    [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('+ Person'))?.click();
+    await settle(fixture);
+    const pick = root.querySelector<HTMLSelectElement>('#pf-character')!;
+    expect([...pick.options].map((o) => o.textContent?.trim())).toEqual(['Choose one', 'Test character, from Ann']);
+    pick.value = 'c1';
+    pick.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(root.querySelector<HTMLInputElement>('#pf-name')?.value).toBe('Test character');
+    expect(root.querySelector('.from-pdf .hint')?.textContent).toContain('hidden from all players');
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    await settle(fixture);
+    const added = TestBed.inject(TreeDataService).gmPeople().find(({ name }) => name === 'Test character');
+    expect(added?.visibility).toBe('hidden');
+    expect(JSON.stringify(added)).not.toMatch(/FOR-THE-GM|BACKSTORY/);
+  });
+
   it('adds a person from an NPC creator PDF, hidden, and leaves everyone else alone', async () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
@@ -629,7 +670,7 @@ describe('App', () => {
     vi.stubGlobal('fetch', server);
     const fixture = await createApp();
     await fixture.componentInstance.onSaveWorld();
-    expect(server.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(server.mock.calls.some(([url, init]) => init?.method === 'POST' && url !== '/api/gm-pages')).toBe(false);
   });
 
   it('saves hidden people, GM notes and every biography', async () => {

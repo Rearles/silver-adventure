@@ -8,6 +8,8 @@ import type { WorldRoom } from './world-room';
 export interface Env {
   WORLD_BUCKET: R2Bucket;
   WORLD_ROOM: DurableObjectNamespace<WorldRoom>;
+  /** The built site: pages, scripts and pictures. */
+  ASSETS: Fetcher;
   GM_PASSWORD: string;
   SESSION_SECRET: string;
   /** Comma-separated names of the players to start with. */
