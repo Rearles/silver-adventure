@@ -3,7 +3,7 @@
 <title>NPC Creator</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- Even if a typed text were ever drawn as markup, nothing in it could run. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="creator.css">
 </head><body>
@@ -13,7 +13,7 @@
 </div>
 <div id="bar" hidden></div><div id="note" role="status" hidden></div>
 <section id="cast"></section>
-<main id="main" hidden><section id="step"></section><aside id="drawer" aria-label="Selections So Far" hidden></aside></main>
+<main id="main" hidden><section id="step"></section><aside id="drawer" aria-label="Selections So Far" hidden></aside><aside id="book" aria-label="Your rulebook" hidden></aside></main>
 <div id="tip" role="status" hidden></div><div id="toast" role="status" hidden></div>
-<script src="lists.js"></script><script src="rules.js"></script><script src="words.js"></script><script src="faces.js"></script><script src="sheet.js"></script><script src="store.js"></script><script src="creator.js"></script>
+<script src="lists.js"></script><script src="rules.js"></script><script src="words.js"></script><script src="faces.js"></script><script src="sheet.js"></script><script src="store.js"></script><script src="book.js"></script><script src="creator.js"></script>
 </body></html>

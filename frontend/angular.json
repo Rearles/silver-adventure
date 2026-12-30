@@ -38,6 +38,16 @@
                 "glob": "fontkit.umd.min.js",
                 "input": "node_modules/@pdf-lib/fontkit/dist",
                 "output": "npc-creator/lib"
+              },
+              {
+                "glob": "pdf{,.worker}.min.mjs",
+                "input": "node_modules/pdfjs-dist/legacy/build",
+                "output": "npc-creator/lib"
+              },
+              {
+                "glob": "{openjpeg,jbig2}_nowasm_fallback.js",
+                "input": "node_modules/pdfjs-dist/wasm",
+                "output": "npc-creator/lib"
               }
             ],
             "styles": [
