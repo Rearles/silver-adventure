@@ -359,11 +359,9 @@
 }
 
 .event.is-selected {
-  background: var(--panel-2);
-
-  .title {
-    color: var(--accent);
-  }
+  background: var(--panel);
+  outline: 2px solid var(--text);
+  outline-offset: -1px;
 }
 
 .event.is-hidden-record {
