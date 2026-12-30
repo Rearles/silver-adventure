@@ -25,8 +25,64 @@
   color: var(--text-faint);
 }
 
+.count-adjacent {
+  margin-left: 6px;
+}
+
 .counts {
   margin: 0;
   font-style: italic;
   color: var(--text-faint);
+}
+
+.combine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-style: italic;
+  color: var(--text-faint);
+
+  input {
+    width: auto;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+}
+
+/* Each list slides sideways, so many houses still take one line. */
+@media (max-width: 760px), (max-height: 520px) {
+  .filter-bar {
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0 20px;
+    padding: 0 12px 6px;
+  }
+
+  .group {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chips {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+
+    > * {
+      flex: none;
+    }
+  }
+}
+
+@media (max-height: 520px) {
+  .filter-bar {
+    flex-wrap: nowrap;
+  }
+
+  .counts {
+    white-space: nowrap;
+  }
 }

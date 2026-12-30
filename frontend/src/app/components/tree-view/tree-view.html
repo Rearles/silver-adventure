@@ -74,6 +74,7 @@
             <app-person-card
               [person]="node.person"
               [tier]="node.tier"
+              [mark]="news.markFor('person', node.person.id)"
               [gmView]="isGmView()"
               [selected]="selectedPersonId() === node.person.id"
               [highlighted]="isHighlighted(node.person.id)"
@@ -81,8 +82,8 @@
               (select)="onSelect($event)"
               (editPerson)="editPerson.emit($event)"
               (openDossier)="openDossier.emit($event)"
-              (toggleVisibility)="onToggleVisibility($event)"
-              (toggleHideParentage)="onToggleHideParentage($event)"
+              (openVisibility)="visibilityDialog.open('person', $event)"
+              (openParentage)="visibilityDialog.open('parents', $event)"
             />
           </div>
         }
@@ -100,6 +101,7 @@
   <button type="button" class="zoom-btn" [disabled]="isAtMaxZoom()" (click)="zoomIn()" aria-label="Zoom in">
     +
   </button>
+  <button type="button" class="zoom-btn zoom-reset" (click)="fitAll()">Fit</button>
   <button type="button" class="zoom-btn zoom-reset" [disabled]="scale() === 1" (click)="resetZoom()">
     Reset
   </button>

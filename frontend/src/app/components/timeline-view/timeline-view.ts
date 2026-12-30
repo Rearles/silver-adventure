@@ -14,7 +14,14 @@ import {
   type DynastyEvent,
   type DynastyEventType,
 } from '../../models/dynasty-event';
-import type { Visibility } from '../../models/person';
+import { type Audience, EVERYONE, audienceFields, audienceLabel, audienceMode } from '../../models/audience';
+import { houseLabel } from '../../models/labels';
+import { PlayersService } from '../../services/players.service';
+import { NewsService } from '../../services/news.service';
+import { VisibilityDialogService } from '../../services/visibility-dialog.service';
+import { type Versions, tidyVersions } from '../../models/versions';
+import { PlayerVersions } from '../player-versions/player-versions';
+import { VisibilityPicker } from '../visibility-picker/visibility-picker';
 import { collectHouses } from '../../models/projection';
 import { TimelineDataService } from '../../services/timeline-data.service';
 import type { PlayerPerson } from '../../models/person';
@@ -61,7 +68,7 @@ function chronologyValidator(group: AbstractControl): ValidationErrors | null {
  */
 @Component({
   selector: 'app-timeline-view',
-  imports: [LucideAngularModule, ReactiveFormsModule, DatePicker, WikiText],
+  imports: [PlayerVersions, VisibilityPicker, LucideAngularModule, ReactiveFormsModule, DatePicker, WikiText],
   templateUrl: './timeline-view.html',
   styleUrl: './timeline-view.scss',
 })
@@ -86,6 +93,10 @@ export class TimelineView {
   readonly yearRange = this.viewMode.yearRange;
   readonly yearBounds = this.timelineData.yearBounds;
   readonly events = this.timelineData.filteredEvents;
+  private readonly players = inject(PlayersService).players;
+  readonly news = inject(NewsService);
+  private readonly visibilityDialog = inject(VisibilityDialogService);
+
   readonly hiddenCount = this.timelineData.hiddenCount;
   readonly error = this.timelineData.error;
 
@@ -139,6 +150,22 @@ export class TimelineView {
       .slice(0, 8);
   });
 
+  /** Each player's own text while the form is open. */
+  readonly versions = signal<Versions>({});
+  readonly versionCount = computed(() => Object.keys(tidyVersions(this.versions()) ?? {}).length);
+
+  /** Who sees the event in the open form. */
+  readonly audience = signal<Audience>(EVERYONE);
+  readonly houseLabel = houseLabel;
+
+  whoSees(event: DynastyEvent): string {
+    return audienceLabel(event, this.players());
+  }
+
+  hiddenFromAll(event: DynastyEvent): boolean {
+    return audienceMode(event, this.players()) === 'nobody';
+  }
+
   readonly addForm = this.formBuilder.nonNullable.group(
     {
       title: ['', [Validators.required]],
@@ -151,7 +178,6 @@ export class TimelineView {
       endYear: this.formBuilder.control<number | null>(null),
       era: [''],
       description: [''],
-      visibility: ['known' as Visibility],
     },
     { validators: chronologyValidator },
   );
@@ -160,7 +186,7 @@ export class TimelineView {
   readonly grouped = computed<EraGroup[]>(() => {
     const groups: EraGroup[] = [];
     for (const event of this.events()) {
-      const era = event.era ?? 'Undated';
+      const era = event.era ?? '';
       const last = groups.at(-1);
       if (last !== undefined && last.era === era) {
         last.events.push(event);
@@ -223,7 +249,7 @@ export class TimelineView {
   }
 
   onToggleVisibility(event: DynastyEvent): void {
-    this.timelineData.toggleVisibility(event.id);
+    this.visibilityDialog.open('event', event.id);
   }
 
   onDelete(event: DynastyEvent): void {
@@ -282,8 +308,9 @@ export class TimelineView {
         endYear: null,
         era: '',
         description: '',
-        visibility: 'known',
       });
+      this.audience.set(EVERYONE);
+      this.versions.set({});
     }
   }
 
@@ -307,8 +334,9 @@ export class TimelineView {
       endYear: event.endYear ?? null,
       era: event.era ?? '',
       description: event.description ?? '',
-      visibility: event.visibility,
     });
+    this.audience.set(event);
+    this.versions.set({ ...event.versions });
     this.showAddForm.set(true);
   }
 
@@ -341,7 +369,8 @@ export class TimelineView {
       nations: this.eventNations(),
       houses: this.eventHouses(),
       relatedPersonIds: this.relatedPersonIds(),
-      visibility: value.visibility,
+      ...audienceFields(this.audience()),
+      versions: tidyVersions(this.versions()),
       era: value.era.trim() !== '' ? value.era.trim() : undefined,
       description: value.description.trim() !== '' ? value.description.trim() : undefined,
     };

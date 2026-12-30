@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { audienceLabel } from './audience';
 import type { DynastyEvent } from './dynasty-event';
 import type { LoreDoc } from './lore-doc';
+import { houseLabel } from './labels';
+import { findMentions } from './mentions';
 import type { Person } from './person';
 import {
   applyOverlapFilter,
@@ -193,6 +196,7 @@ describe('toPlayerEvents', () => {
     const projected = toPlayerEvents(
       [event({ id: 'e1' }), event({ id: 'e2', visibility: 'hidden' })],
       [],
+      null,
     );
 
     expect(projected.map((e) => e.id)).toEqual(['e1']);
@@ -202,6 +206,7 @@ describe('toPlayerEvents', () => {
     const projected = toPlayerEvents(
       [event({ id: 'e1', relatedPersonIds: ['p1', 'secret'] })],
       [person({ id: 'p1' }), person({ id: 'secret', visibility: 'hidden' })],
+      null,
     );
 
     expect(projected[0].relatedPersonIds).toEqual(['p1']);
@@ -215,6 +220,7 @@ describe('toPlayerLore', () => {
       [lore({ id: 'l1' }), lore({ id: 'l2', visibility: 'hidden' })],
       [],
       [],
+      null,
     );
 
     expect(projected.map((doc) => doc.id)).toEqual(['l1']);
@@ -225,6 +231,7 @@ describe('toPlayerLore', () => {
       [lore({ id: 'l1', relatedPersonIds: ['p1', 'secret'] })],
       [person({ id: 'p1' }), person({ id: 'secret', visibility: 'hidden' })],
       [],
+      null,
     );
 
     expect(projected[0].relatedPersonIds).toEqual(['p1']);
@@ -236,6 +243,7 @@ describe('toPlayerLore', () => {
       [lore({ id: 'l1', relatedEventIds: ['e1', 'secretEvent'] })],
       [],
       [event({ id: 'e1' }), event({ id: 'secretEvent', visibility: 'hidden' })],
+      null,
     );
 
     expect(projected[0].relatedEventIds).toEqual(['e1']);
@@ -251,6 +259,7 @@ describe('toPlayerLore', () => {
       ],
       [],
       [],
+      null,
     );
 
     const l1 = projected.find((doc) => doc.id === 'l1');
@@ -263,6 +272,7 @@ describe('toPlayerLore', () => {
       [lore({ id: 'l1', title: 'HouseD', type: 'organization', subjectName: 'HouseD', body: 'Founded in antiquity.' })],
       [],
       [],
+      null,
     );
 
     expect(projected[0]).toMatchObject({
@@ -272,6 +282,126 @@ describe('toPlayerLore', () => {
       subjectName: 'HouseD',
       body: 'Founded in antiquity.',
     });
+  });
+});
+
+describe('per-player visibility', () => {
+  const pool = [
+    person({ id: 'elder', visibility: 'hidden', visibleTo: ['a'], successionOrder: 1 }),
+    person({ id: 'child', parentIds: ['elder'], generation: 1, successionOrder: 2 }),
+    person({
+      id: 'grandchild',
+      parentIds: ['child'],
+      generation: 2,
+      hideParentage: true,
+      parentageVisibleTo: ['b'],
+      successionOrder: 3,
+    }),
+    person({ id: 'nobody', house: 'SecretHouse', nation: 'SecretNation', visibility: 'hidden', generation: 1 }),
+  ];
+  const seenBy = (playerId: string | null) =>
+    new Map(toPlayerPeople(pool, playerId).map((p) => [p.id, p]));
+
+  it('shows a person only to the players chosen', () => {
+    expect([...seenBy('a').keys()]).toEqual(['elder', 'child', 'grandchild']);
+    for (const id of ['b', 'added-later', null]) {
+      expect([...seenBy(id).keys()]).toEqual(['child', 'grandchild']);
+    }
+  });
+
+  it('shows parentage only to the players chosen', () => {
+    expect(seenBy('b').get('grandchild')?.parentIds).toEqual(['child']);
+    expect(seenBy('a').get('grandchild')?.parentIds).toEqual([]);
+  });
+
+  it('leaves no gap, flag or list that hints at someone missing', () => {
+    const b = seenBy('b');
+    expect([...b.values()].map((p) => p.generation)).toEqual([0, 1]);
+    expect([...b.values()].map((p) => p.successionOrder)).toEqual([1, 2]);
+    for (const id of ['a', 'b', null]) {
+      const sent = JSON.stringify([...seenBy(id).values()]);
+      expect(sent).not.toMatch(/visibleTo|VisibleTo|"hidden"|"hideParentage":true|nobody|Secret/);
+    }
+    expect(JSON.stringify([...b.values()])).not.toContain('elder');
+  });
+
+  it("changes nothing when the player's own browser projects again", () => {
+    for (const id of ['a', 'b']) {
+      const once = toPlayerPeople(pool, id);
+      expect(toPlayerPeople(once, null)).toEqual(once);
+    }
+  });
+
+  it('shows events to the players chosen, without people, houses or nations they do not know', () => {
+    const events = [
+      event({
+        id: 'e1',
+        visibility: 'hidden',
+        visibleTo: ['a', 'b'],
+        relatedPersonIds: ['elder', 'child', 'nobody'],
+        houses: ['HouseC', 'SecretHouse', 'EmptyHouse'],
+        nations: ['NationA', 'SecretNation'],
+      }),
+    ];
+    expect(toPlayerEvents(events, pool, 'c')).toEqual([]);
+    const [forA] = toPlayerEvents(events, pool, 'a');
+    const [forB] = toPlayerEvents(events, pool, 'b');
+    expect(forA.relatedPersonIds).toEqual(['elder', 'child']);
+    expect(forB.relatedPersonIds).toEqual(['child']);
+    expect(forB.houses).toEqual(['HouseC', 'EmptyHouse']);
+    expect(forB.nations).toEqual(['NationA']);
+    expect(JSON.stringify(forB)).not.toMatch(/visibleTo|hidden/);
+  });
+
+  it('shows lore pages to the players chosen, linking only to what they can see', () => {
+    const pages = [
+      lore({ id: 'l1', visibility: 'hidden', visibleTo: ['b'], relatedPersonIds: ['elder', 'child'], relatedLoreIds: ['l2'], relatedEventIds: ['e1'] }),
+      lore({ id: 'l2', visibility: 'hidden', visibleTo: ['a'] }),
+    ];
+    const events = [event({ id: 'e1', visibility: 'hidden', visibleTo: ['a'] })];
+    expect(toPlayerLore(pages, pool, events, 'a').map((doc) => doc.id)).toEqual(['l2']);
+    const [forB] = toPlayerLore(pages, pool, events, 'b');
+    expect(forB).toMatchObject({ id: 'l1', visibility: 'known', relatedPersonIds: ['child'], relatedLoreIds: [], relatedEventIds: [] });
+    expect('visibleTo' in forB).toBe(false);
+    expect(toPlayerLore(pages, pool, events, null)).toEqual([]);
+  });
+});
+
+describe('findMentions', () => {
+  const players = [
+    { id: 'a', name: 'Ann', hasPassword: true },
+    { id: 'b', name: 'Bob', hasPassword: true },
+  ];
+
+  it('reports a hidden name only for players who read it and should not know it', () => {
+    const people = [
+      person({ id: 's', name: 'Test person 1', visibility: 'hidden', visibleTo: ['a'] }),
+      person({ id: 'k', name: 'Test person 12', notes: 'Cousin of test PERSON 1.', bios: { b: 'Has no cousins.' } }),
+    ];
+    const events = [event({ id: 'e1', title: 'Feast', description: 'Test person 1 came.' })];
+    const pages = [lore({ id: 'l1', title: 'Guests', body: 'Test person 12 came.' })];
+
+    expect(findMentions(people, events, pages, players)).toEqual([
+      { name: 'Test person 1', where: 'the event “Feast”', players: ['Bob'] },
+    ]);
+  });
+});
+
+describe('labels', () => {
+  const players = ['Ann', 'Bob', 'Cat'].map((name) => ({ id: name.toLowerCase(), name, hasPassword: true }));
+
+  it('says who sees something in the fewest names', () => {
+    const label = (visibleTo?: string[]) => audienceLabel({ visibility: 'hidden', visibleTo }, players);
+    expect(audienceLabel({ visibility: 'known' }, players)).toBe('shown to everyone');
+    expect(label()).toBe('hidden from everyone');
+    expect(label(['someone-removed'])).toBe('hidden from everyone');
+    expect(label(['ann'])).toBe('only Ann');
+    expect(label(['ann', 'cat'])).toBe('hidden from Bob');
+  });
+
+  it('writes a house the same way however it was typed', () => {
+    expect(houseLabel('Test')).toBe('House Test');
+    expect(houseLabel('House Test')).toBe('House Test');
   });
 });
 

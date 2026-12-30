@@ -1,8 +1,12 @@
 import { Component, computed, effect, inject, input, output } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { LucideAngularModule, X } from 'lucide-angular';
+import { audienceLabel, parentageAudience } from '../../models/audience';
+import { houseLabel } from '../../models/labels';
 import type { GmNotes } from '../../models/person';
+import { PlayersService } from '../../services/players.service';
 import { TreeDataService } from '../../services/tree-data.service';
+import { VisibilityDialogService } from '../../services/visibility-dialog.service';
 import { ViewModeService } from '../../services/view-mode.service';
 import { WikiText } from '../wiki-text/wiki-text';
 
@@ -34,7 +38,11 @@ export class GmDossier {
   private readonly viewMode = inject(ViewModeService);
   private readonly formBuilder = inject(FormBuilder);
 
+  private readonly players = inject(PlayersService).players;
+  private readonly visibilityDialog = inject(VisibilityDialogService);
+
   readonly CloseIcon = X;
+  readonly houseLabel = houseLabel;
 
   readonly personId = input.required<string>();
   readonly closed = output<void>();
@@ -53,6 +61,15 @@ export class GmDossier {
   });
 
   readonly person = computed(() => this.treeData.personById(this.personId()));
+
+  readonly personLabel = computed(() => {
+    const person = this.person();
+    return person === undefined ? '' : audienceLabel(person, this.players());
+  });
+  readonly parentsLabel = computed(() => {
+    const person = this.person();
+    return person === undefined ? '' : audienceLabel(parentageAudience(person), this.players());
+  });
 
   constructor() {
     effect(() => {
@@ -122,10 +139,10 @@ export class GmDossier {
   }
 
   onToggleVisibility(): void {
-    this.treeData.toggleVisibility(this.personId());
+    this.visibilityDialog.open('person', this.personId());
   }
 
   onToggleHideParentage(): void {
-    this.treeData.toggleHideParentage(this.personId());
+    this.visibilityDialog.open('parents', this.personId());
   }
 }

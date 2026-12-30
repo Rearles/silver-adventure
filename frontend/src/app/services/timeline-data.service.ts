@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { type Audience, audienceFields } from '../models/audience';
 import type { DynastyEvent } from '../models/dynasty-event';
 import { toPlayerEvents } from '../models/projection';
 import type { WorldEventsFile } from '../models/world';
@@ -42,7 +43,7 @@ export class TimelineDataService {
 
   /** Player projection: hidden events removed, related ids scrubbed. */
   readonly playerEvents = computed<DynastyEvent[]>(() =>
-    toPlayerEvents(this._events(), this.treeData.gmPeople()),
+    toPlayerEvents(this._events(), this.treeData.gmPeople(), this.viewMode.viewingAs()),
   );
 
   readonly displayEvents = computed<DynastyEvent[]>(() =>
@@ -301,7 +302,7 @@ export class TimelineDataService {
   }
 
   addEvent(draft: Omit<DynastyEvent, 'id'> & { id?: string }): DynastyEvent {
-    const id = draft.id ?? this.nextId();
+    const id = draft.id ?? crypto.randomUUID();
     const event: DynastyEvent = { ...draft, id };
     this.commit([...this._events(), event]);
     return event;
@@ -317,12 +318,11 @@ export class TimelineDataService {
     this.commit(this._events().filter((event) => event.id !== id));
   }
 
-  toggleVisibility(id: string): void {
-    const event = this.eventById(id);
-    if (event === undefined) return;
-    this.updateEvent(id, {
-      visibility: event.visibility === 'known' ? 'hidden' : 'known',
-    });
+  /** `alreadySaved`: the server has this change, so it doesn't count as an unsaved edit. */
+  setAudience(id: string, audience: Audience, alreadySaved = false): void {
+    const wasDirty = this._dirty();
+    this.updateEvent(id, audienceFields(audience));
+    if (alreadySaved && !wasDirty) this.markSaved(this.serialize());
   }
 
   /** Drops a deleted person's id from every event that referenced them. */
@@ -333,12 +333,5 @@ export class TimelineDataService {
         relatedPersonIds: event.relatedPersonIds.filter((id) => id !== personId),
       })),
     );
-  }
-
-  private nextId(): string {
-    let counter = this._events().length + 1;
-    const taken = new Set(this._events().map((event) => event.id));
-    while (taken.has(`e${counter}`)) counter += 1;
-    return `e${counter}`;
   }
 }

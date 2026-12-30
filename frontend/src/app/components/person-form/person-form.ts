@@ -6,10 +6,14 @@ import {
   type AbstractControl,
   type ValidationErrors,
 } from '@angular/forms';
-import type { Person, Visibility } from '../../models/person';
+import { type Audience, EVERYONE, audienceFields, parentageAudience, parentageFields } from '../../models/audience';
+import { houseLabel } from '../../models/labels';
+import type { Person } from '../../models/person';
 import { SILHOUETTES, silhouetteUrl } from '../../models/silhouettes';
-import { PlayersService } from '../../services/players.service';
 import { TreeDataService } from '../../services/tree-data.service';
+import { type Versions, tidyVersions } from '../../models/versions';
+import { PlayerVersions } from '../player-versions/player-versions';
+import { VisibilityPicker } from '../visibility-picker/visibility-picker';
 import { DatePicker, type DatePartsValue } from '../date-picker/date-picker';
 
 /** Collapses a (possibly partial) day/month/year into a single comparable number. */
@@ -44,7 +48,7 @@ function chronologyValidator(group: AbstractControl): ValidationErrors | null {
  */
 @Component({
   selector: 'app-person-form',
-  imports: [ReactiveFormsModule, DatePicker],
+  imports: [ReactiveFormsModule, DatePicker, PlayerVersions, VisibilityPicker],
   templateUrl: './person-form.html',
   styleUrl: './person-form.scss',
 })
@@ -76,15 +80,17 @@ export class PersonForm {
       silhouetteFlipped: [false],
       notes: [''],
       tags: [''],
-      visibility: ['known' as Visibility],
-      hideParentage: [false],
     },
     { validators: chronologyValidator },
   );
 
-  readonly players = inject(PlayersService).players;
   /** Each player's version while the form is open, by player id. */
-  readonly bios = signal<Record<string, string | undefined>>({});
+  readonly bios = signal<Versions>({});
+
+  /** Who sees this person, and who sees their parents. */
+  readonly audience = signal<Audience>(EVERYONE);
+  readonly parentage = signal<Audience>(EVERYONE);
+  readonly houseLabel = houseLabel;
 
   readonly silhouettes = SILHOUETTES;
   readonly silhouetteUrl = silhouetteUrl;
@@ -149,9 +155,9 @@ export class PersonForm {
         silhouetteFlipped: person.silhouetteFlipped ?? false,
         notes: person.notes ?? '',
         tags: (person.tags ?? []).join(', '),
-        visibility: person.visibility,
-        hideParentage: person.hideParentage,
       });
+      this.audience.set(person);
+      this.parentage.set(parentageAudience(person));
       this.bios.set({ ...person.bios });
       this.parentIds.set([...person.parentIds]);
       this.spouseIds.set([...person.spouseIds]);
@@ -179,18 +185,14 @@ export class PersonForm {
       silhouetteFlipped: false,
       notes: '',
       tags: '',
-      visibility: 'known',
-      hideParentage: false,
     });
+    this.audience.set(EVERYONE);
+    this.parentage.set(EVERYONE);
     this.bios.set({});
     this.parentIds.set([]);
     this.spouseIds.set([]);
     this.parentSearch.set('');
     this.spouseSearch.set('');
-  }
-
-  setBio(playerId: string, text: string): void {
-    this.bios.update((bios) => ({ ...bios, [playerId]: text }));
   }
 
   nameFor(id: string): string {
@@ -243,8 +245,8 @@ export class PersonForm {
       parentIds: this.parentIds(),
       spouseIds: this.spouseIds(),
       generation: value.generation,
-      visibility: value.visibility,
-      hideParentage: value.hideParentage,
+      ...audienceFields(this.audience()),
+      ...parentageFields(this.parentage()),
       ...(value.title.trim() !== '' ? { title: value.title.trim() } : {}),
       ...(value.birthYear !== null ? { birthYear: value.birthYear } : {}),
       ...(birthMonth !== null ? { birthMonth } : {}),
@@ -261,10 +263,7 @@ export class PersonForm {
     const trimmedNotes = value.notes.trim();
     draft.notes = trimmedNotes !== '' ? trimmedNotes : undefined;
 
-    const bios = Object.entries(this.bios())
-      .map(([playerId, text]) => [playerId, (text ?? '').trim()])
-      .filter(([, text]) => text !== '');
-    draft.bios = bios.length > 0 ? Object.fromEntries(bios) : undefined;
+    draft.bios = tidyVersions(this.bios());
     // Same reason: picking "None" has to clear an earlier choice.
     draft.silhouette = value.silhouette !== '' ? value.silhouette : undefined;
     draft.silhouetteFlipped = value.silhouette !== '' && value.silhouetteFlipped ? true : undefined;

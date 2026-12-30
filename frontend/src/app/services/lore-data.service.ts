@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { type Audience, audienceFields } from '../models/audience';
 import type { LoreDoc } from '../models/lore-doc';
-import type { Visibility } from '../models/person';
 import { toPlayerLore } from '../models/projection';
 import type { WorldLoreFile } from '../models/world';
 import { SessionService } from './session.service';
@@ -43,7 +43,7 @@ export class LoreDataService {
 
   /** The player projection: hidden pages gone, cross-references scrubbed. */
   readonly playerLore = computed<LoreDoc[]>(() =>
-    toPlayerLore(this._lore(), this.treeData.gmPeople(), this.timelineData.gmEvents()),
+    toPlayerLore(this._lore(), this.treeData.gmPeople(), this.timelineData.gmEvents(), this.viewMode.viewingAs()),
   );
 
   readonly displayLore = computed<LoreDoc[]>(() =>
@@ -249,7 +249,7 @@ export class LoreDataService {
   }
 
   addDoc(draft: Omit<LoreDoc, 'id'> & { id?: string }): LoreDoc {
-    const id = draft.id ?? this.nextId();
+    const id = draft.id ?? crypto.randomUUID();
     const doc: LoreDoc = { ...draft, id };
     this.commit([...this._lore(), doc]);
     return doc;
@@ -267,14 +267,11 @@ export class LoreDataService {
     );
   }
 
-  setVisibility(id: string, visibility: Visibility): void {
-    this.updateDoc(id, { visibility });
-  }
-
-  toggleVisibility(id: string): void {
-    const doc = this.docById(id);
-    if (doc === undefined) return;
-    this.setVisibility(id, doc.visibility === 'known' ? 'hidden' : 'known');
+  /** `alreadySaved`: the server has this change, so it doesn't count as an unsaved edit. */
+  setAudience(id: string, audience: Audience, alreadySaved = false): void {
+    const wasDirty = this._dirty();
+    this.updateDoc(id, audienceFields(audience));
+    if (alreadySaved && !wasDirty) this.markSaved(this.serialize());
   }
 
   /** Case-insensitive title search, used by the lore library list and the wiki-link resolver. */
@@ -289,12 +286,5 @@ export class LoreDataService {
   docByTitle(title: string): LoreDoc | undefined {
     const needle = title.trim().toLowerCase();
     return this.displayLore().find((doc) => doc.title.toLowerCase() === needle);
-  }
-
-  private nextId(): string {
-    let counter = this._lore().length + 1;
-    const taken = new Set(this._lore().map((doc) => doc.id));
-    while (taken.has(`l${counter}`)) counter += 1;
-    return `l${counter}`;
   }
 }

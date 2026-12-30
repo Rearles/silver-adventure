@@ -70,18 +70,20 @@ const worldEvents = {
       id: 'e1',
       title: 'Coronation of PersonA',
       type: 'coronation',
-      year: 1468,
+      startYear: 1468,
       relatedPersonIds: ['p1'],
-      nation: 'NationA',
-      house: 'HouseC',
+      nations: ['NationA'],
+      houses: ['HouseC'],
       visibility: 'known',
     },
     {
       id: 'e2',
       title: HIDDEN_EVENT,
       type: 'other',
-      year: 1470,
+      startYear: 1470,
       relatedPersonIds: ['p1', 'p2'],
+      nations: [],
+      houses: [],
       visibility: 'hidden',
     },
   ],
@@ -99,7 +101,7 @@ function stubFetch(): void {
         : url.endsWith('/lore')
           ? { lore: [] }
           : url === '/api/players'
-            ? { players: [] }
+            ? { players: ['Ann', 'Bob'].map((name) => ({ id: name.toLowerCase(), name, hasPassword: true })) }
             : worldPeople;
       return new Response(JSON.stringify(body), {
         status: 200,
@@ -242,7 +244,7 @@ describe('App', () => {
 
     expect(root.querySelector('button[title="GM notes"]')).toBeNull();
     expect(root.querySelector('button[title="Edit person"]')).toBeNull();
-    expect(root.querySelector('button[title="Hide from players"]')).toBeNull();
+    expect(root.querySelector('button[title="Who sees this person"]')).toBeNull();
   });
 
   it('does not badge concealed parentage in Player View', async () => {
@@ -358,6 +360,111 @@ describe('App', () => {
     expect(await biographyFor(null)).toBe('COMMON');
     expect(await biographyFor('a')).toBe('FOR-A');
     expect(await biographyFor('b')).toBe('COMMON');
+  });
+
+  it('lets the GM pick which players see a person, and shows each player the result', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const card = [...root.querySelectorAll<HTMLElement>('app-person-card')].find((c) => c.textContent?.includes(HIDDEN_NAME));
+    expect(card?.classList.contains('is-hidden-record')).toBe(true);
+    clickByTitle(card as HTMLElement, 'Who sees this person');
+    await settle(fixture);
+
+    const inputs = () => [...root.querySelectorAll<HTMLInputElement>('app-visibility-dialog input')];
+    expect(inputs().map((input) => input.checked)).toEqual([false, true, false]);
+    inputs()[2].click();
+    await settle(fixture);
+    // Chosen players, none ticked yet: the list stays open.
+    expect(inputs().map((input) => input.checked)).toEqual([false, false, true, false, false]);
+    inputs()[4].click();
+    await settle(fixture);
+    expect(card?.textContent).toContain('hidden from Ann');
+
+    for (const [player, sees] of [['bob', true], ['ann', false]] as const) {
+      TestBed.inject(ViewModeService).viewAs(player);
+      await settle(fixture);
+      expect(root.innerHTML.includes(HIDDEN_NAME)).toBe(sees);
+      expect(root.querySelector('app-visibility-dialog')).toBeNull();
+    }
+  });
+
+  it('keeps the chosen players when the same choice is made in the person form', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    clickByTitle(root, 'Edit person');
+    await settle(fixture);
+    const picker = () => [...root.querySelectorAll<HTMLInputElement>('app-person-form app-visibility-picker input')];
+    picker()[2].click();
+    await settle(fixture);
+    // From everyone to chosen players: all ticked, so the GM unticks who shouldn't see it.
+    expect(picker().slice(3).map((input) => input.checked)).toEqual([true, true]);
+    picker()[3].click();
+    await settle(fixture);
+    root.querySelector<HTMLButtonElement>('app-person-form button[type=submit]')?.click();
+    await settle(fixture);
+    expect(root.querySelector('app-person-card')?.textContent).toContain('hidden from Ann');
+  });
+
+  it('reveals straight away without saving, or losing, other edits', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const app = fixture.componentInstance;
+    const press = async (text: string) => {
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)?.click();
+      await settle(fixture);
+    };
+    await press('Reveal');
+    const rows = () => [...root.querySelectorAll('app-quick-reveal li')].map((row) => row.textContent);
+    expect(rows().length).toBe(3);
+    root.querySelector<HTMLButtonElement>('app-quick-reveal .players button')?.click();
+    await settle(fixture);
+
+    const sent = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(sent.map(([url]) => url)).toEqual(['/api/world/world/audience']);
+    expect(JSON.parse(String(sent[0][1]?.body))).toEqual({
+      kind: 'person', id: 'p2', audience: { visibility: 'hidden', visibleTo: ['ann'] },
+    });
+    expect(root.textContent).toContain(`Ann can now see ${HIDDEN_NAME}`);
+    expect(app.dirty()).toBe(false);
+    TestBed.inject(ViewModeService).viewAs('ann');
+    await settle(fixture);
+    expect(root.textContent).toContain(HIDDEN_NAME);
+  });
+
+  it("marks what is new to a player, and clears the mark once they look", async () => {
+    const seen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/news') && init?.method === 'POST') seen.push(JSON.parse(String(init.body)));
+      const body = url.endsWith('/news')
+        ? { news: [{ kind: 'person', id: 'p1', changed: false }] }
+        : url.endsWith('/events') ? { events: [] } : url.endsWith('/lore') ? { lore: [] } : { people: [worldPeople.people[0]] };
+      return new Response(JSON.stringify(body));
+    }));
+    TestBed.inject(SessionService).set({ token: 'player', role: 'player', name: 'Test player' });
+    const fixture = TestBed.createComponent(App);
+    await settle(fixture);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-person-card .mark')?.textContent).toBe('new to you');
+    root.querySelector<HTMLElement>('app-person-card .card-body')?.click();
+    await settle(fixture);
+    expect(root.querySelector('.mark')).toBeNull();
+    expect(seen).toEqual([{ seen: ['person:p1'] }]);
+  });
+
+  it('counts people in the same words whatever is selected', async () => {
+    const fixture = await createApp();
+    const root = fixture.nativeElement as HTMLElement;
+    const count = () => root.querySelector('.count-core')?.textContent?.trim();
+    expect(count()).toBe('3 people');
+    TestBed.inject(ViewModeService).jumpToHouse('HouseC');
+    await settle(fixture);
+    expect(count()).toBe('2 people');
+    TestBed.inject(ViewModeService).jumpToHouse('HouseA');
+    await settle(fixture);
+    expect(count()).toBe('1 person');
   });
 
   it('empties the page on sign-out', async () => {

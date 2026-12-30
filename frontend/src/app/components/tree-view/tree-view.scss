@@ -63,8 +63,10 @@
   cursor: grabbing;
 }
 
+/* The margin lets the last row scroll clear of the zoom controls. */
 .tree-canvas-sizer {
   position: relative;
+  margin-bottom: 64px;
 }
 
 .tree-canvas {
@@ -110,4 +112,17 @@
 
 .node {
   position: absolute;
+}
+
+/* Pinching does the rest. */
+@media (max-width: 760px), (max-height: 520px) {
+  .zoom-controls {
+    right: 8px;
+    bottom: 8px;
+  }
+
+  .zoom-level,
+  .zoom-reset:last-child {
+    display: none;
+  }
 }

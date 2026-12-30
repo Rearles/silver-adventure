@@ -1,0 +1,42 @@
+fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--border);
+}
+
+legend {
+  padding: 0 6px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding-left: 24px;
+}
+
+p {
+  margin: 0;
+  padding-left: 24px;
+  font-size: 15px;
+  font-style: italic;
+}

@@ -27,7 +27,7 @@ async function fill(): Promise<void> {
     id: `p${n}`,
     name: `Test person ${n}`,
     house: 'Test',
-    nation: 'Test kingdom',
+    nation: 'Test Kingdom',
     isAlive: true,
     parentIds: ['p1', 'p2'],
     spouseIds: [],
@@ -45,17 +45,33 @@ async function fill(): Promise<void> {
       person(1, 'bache-1141', { ...couple, spouseIds: ['p2'], silhouetteFlipped: true }),
       person(2, 'bache-1762', { ...couple, spouseIds: ['p1'], silhouetteFlipped: true }),
       person(3, 'bache-847', { silhouetteFlipped: true }),
-      person(4, 'bache-1062', { silhouetteFlipped: true }),
+      person(4, 'bache-1062', { silhouetteFlipped: true, visibility: 'hidden', visibleTo: ['winnie', 'bex', 'luna'] }),
       person(5, undefined),
       person(6, 'bache-1805', { visibility: 'hidden' }),
     ],
   });
-  await call('/api/world/world/events', token, {
+  const events = (reveal: boolean) => call('/api/world/world/events', token, {
     events: [
-      { id: 'e1', title: 'Test event', type: 'wedding', startYear: 100, relatedPersonIds: ['p1', 'p2'], nations: [], houses: [], visibility: 'known' },
+      { id: 'e1', title: 'Test event', description: 'What everyone knows about this event.', versions: { seraf: "Seraf's version of this event.", winnie: "Winnie's version of this event." }, type: 'wedding', startYear: 100, relatedPersonIds: ['p1', 'p2'], nations: [], houses: [], visibility: 'known' },
       { id: 'e2', title: 'Hidden test event', type: 'other', startYear: 120, relatedPersonIds: ['p6'], nations: [], houses: [], visibility: 'hidden' },
+      ...reveal ? [{ id: 'e3', title: 'Test event for Winnie', type: 'other', startYear: 130, relatedPersonIds: ['p4'], nations: [], houses: [], visibility: 'hidden', visibleTo: ['winnie'] }] : [],
     ],
   });
+  await events(false);
+  const page = { type: 'topic', relatedPersonIds: [], relatedEventIds: [], relatedLoreIds: [] };
+  await call('/api/world/world/lore', token, {
+    lore: [
+      { ...page, id: 'l1', title: 'Test page', body: 'A page everyone can read.', versions: { seraf: "Seraf's version of this page." }, visibility: 'known' },
+      { ...page, id: 'l2', title: 'Test page for Winnie', body: 'A page only Winnie can read.', visibility: 'hidden', visibleTo: ['winnie'] },
+    ],
+  });
+  // Everyone has visited once. After that Winnie is shown an event, so she has something new.
+  for (const name of players) {
+    const { token: session } = await call('/api/auth', '', { name, password: PASSWORD });
+    const headers = { Authorization: `Bearer ${session}` };
+    await worker.fetch(new Request('https://preview.invalid/api/world/world/news', { headers }), env);
+  }
+  await events(true);
 }
 
 const ready = fill();

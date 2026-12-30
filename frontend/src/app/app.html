@@ -15,10 +15,16 @@
     <div class="header-actions">
       @if (isGmView()) {
         @if (hiddenPeopleCount() > 0) {
-          <span class="hidden-count" title="People hidden from players">
+          <span class="hidden-count" title="People hidden from at least one player">
             {{ hiddenPeopleCount() }} hidden
           </span>
         }
+        @if (mentions().length > 0) {
+          <button type="button" class="btn" (click)="showMentions.set(true)">
+            {{ mentions().length }} {{ mentions().length === 1 ? 'spoiler' : 'spoilers' }}
+          </button>
+        }
+        <button type="button" class="btn" (click)="showReveal.set(true)">Reveal</button>
         <button type="button" class="btn" (click)="onAddPerson()">+ Person</button>
         <button type="button" class="btn" [disabled]="!dirty()" (click)="onRevert()">Revert</button>
         <button type="button" class="btn" (click)="onSaveWorld()">
@@ -27,6 +33,10 @@
         <button type="button" class="btn btn-sm" title="Download a local backup copy" (click)="onExportBackup()">
           Export backup
         </button>
+      }
+
+      @if (newsCount() > 0) {
+        <button type="button" class="btn btn-primary" (click)="showNews.set(true)">{{ newsCount() }} new</button>
       }
 
       <button type="button" class="btn lore-toggle" [attr.aria-pressed]="showLore()" (click)="onToggleLore()">
@@ -64,8 +74,16 @@
 
   <app-filter-bar />
 
+  <!-- Shown on small screens only, where there is room for one of the two. -->
+  <div class="pane-tabs">
+    <button type="button" [attr.aria-pressed]="pane() === 'tree'" (click)="pane.set('tree')">Family tree</button>
+    <button type="button" [attr.aria-pressed]="pane() === 'timeline'" (click)="pane.set('timeline')">
+      {{ personSelected() ? 'Person and timeline' : 'Timeline' }}
+    </button>
+  </div>
+
   <main class="workspace">
-    <section class="tree-pane">
+    <section class="tree-pane" [class.is-away]="pane() !== 'tree'">
       @if (loading()) {
         <p class="empty-state">Loading world…</p>
       } @else {
@@ -73,7 +91,7 @@
       }
     </section>
 
-    <aside class="timeline-pane">
+    <aside class="timeline-pane" [class.is-away]="pane() !== 'timeline'">
       <app-timeline-view />
     </aside>
   </main>
@@ -82,12 +100,11 @@
     @if (isGmView()) {
       <div>
         <lucide-icon [img]="EyeIcon" [size]="11" />
-        Toggle a person's eye to hide them entirely from players.
+        Click a person's eye to choose which players know they exist.
       </div>
       <div>
         <span class="legend-swatch legend-lock">⚿</span>
-        Lock a known person's parentage to hide <em>who their parents are</em> — they stay on
-        the tree, the line doesn't.
+        Click the lock to choose which players know who their parents are.
       </div>
     }
   </footer>
@@ -99,6 +116,32 @@
       <div class="overlay" (click)="onCloseForm()"></div>
       <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Person details">
         <app-person-form [personId]="target.id" (closed)="onCloseForm()" />
+      </div>
+    }
+
+    @if (showReveal()) {
+      <div class="overlay" (click)="showReveal.set(false)"></div>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Reveal">
+        <app-quick-reveal (closed)="showReveal.set(false)" />
+      </div>
+    }
+
+    @if (showMentions()) {
+      <div class="overlay" (click)="showMentions.set(false)"></div>
+      <div class="modal-panel mentions" role="dialog" aria-modal="true" aria-label="Spoilers">
+        <h2>Spoilers</h2>
+        <p>These texts name someone or something that their reader isn't supposed to know about.</p>
+        <ul>
+          @for (mention of mentions(); track $index) {
+            <li>
+              {{ mention.name }} is named in {{ mention.where }}, which
+              {{ mention.players.join(', ') }} can read.
+            </li>
+          } @empty {
+            <li>None left.</li>
+          }
+        </ul>
+        <button type="button" class="btn btn-primary" (click)="showMentions.set(false)">Close</button>
       </div>
     }
 
@@ -117,12 +160,23 @@
     }
   }
 
+  @if (showNews()) {
+    <div class="overlay" (click)="showNews.set(false)"></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-label="New to you">
+      <app-news-list (closed)="showNews.set(false)" (eventOpened)="pane.set('timeline')" />
+    </div>
+  }
+
   <!-- Lore is player-visible (unlike the GM-only panels above), so it mounts outside the `isGmView()` gate. -->
   @if (showLore()) {
     <div class="overlay" (click)="onCloseLore()"></div>
     <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="Lore library">
       <app-lore-library (closed)="onCloseLore()" />
     </aside>
+  }
+
+  @if (isGmView()) {
+    <app-visibility-dialog />
   }
 
   <app-link-preview-card />

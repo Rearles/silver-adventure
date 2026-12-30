@@ -10,7 +10,7 @@
         <p class="subtitle">
           {{ person()?.title }}
           @if (person()?.house) {
-            House {{ person()?.house }}
+            {{ houseLabel(person()?.house ?? '') }}
           }
         </p>
       </div>
@@ -24,19 +24,17 @@
         <button
           type="button"
           class="btn btn-sm"
-          [class.btn-primary]="subject.visibility === 'hidden'"
           (click)="onToggleVisibility()"
         >
-          {{ subject.visibility === 'hidden' ? 'Hidden from players' : 'Known to players' }}
+          Person: {{ personLabel() }}
         </button>
         @if (subject.parentIds.length > 0) {
           <button
             type="button"
             class="btn btn-sm"
-            [class.btn-primary]="subject.hideParentage"
             (click)="onToggleHideParentage()"
           >
-            {{ subject.hideParentage ? 'Parentage hidden' : 'Parentage shown' }}
+            Parents: {{ parentsLabel() }}
           </button>
         }
       </div>

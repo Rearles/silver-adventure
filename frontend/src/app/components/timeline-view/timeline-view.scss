@@ -332,6 +332,12 @@
   opacity: 1;
 }
 
+@media (hover: none) {
+  .event-actions {
+    opacity: 1;
+  }
+}
+
 .icon-btn {
   display: flex;
   align-items: center;
@@ -369,5 +375,33 @@
 
   .title {
     color: var(--note);
+  }
+}
+
+@media (max-width: 760px), (max-height: 520px) {
+  .modal-panel {
+    inset: 0;
+    width: auto;
+    max-height: none;
+    border: 0;
+    transform: none;
+  }
+
+  /* One scroll for the whole pane: there is no room for a scroller inside another. */
+  .timeline {
+    overflow-y: auto;
+  }
+
+  .person-filter {
+    max-height: none;
+  }
+
+  .spine-scroll {
+    flex: none;
+    overflow: visible;
+  }
+
+  .event-actions {
+    flex-direction: column;
   }
 }

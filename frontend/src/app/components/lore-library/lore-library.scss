@@ -118,7 +118,9 @@
 }
 
 .hidden-flag {
-  color: var(--warn);
+  font-size: 15px;
+  font-style: italic;
+  color: var(--hidden-text);
 }
 
 .empty {
@@ -147,7 +149,9 @@
 }
 
 .btn-danger {
-  color: var(--warn);
+  font-size: 15px;
+  font-style: italic;
+  color: var(--hidden-text);
   border-color: var(--border-strong);
 }
 

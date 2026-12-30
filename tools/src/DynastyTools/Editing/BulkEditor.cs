@@ -123,6 +123,7 @@ public static class BulkEditor
                 }
                 Record(changes, person, "visibility", person.Visibility, visibility);
                 person.Visibility = visibility;
+                person.SiteFields?.Remove("visibleTo");
                 break;
 
             case "hideparentage":
@@ -133,6 +134,7 @@ public static class BulkEditor
                 }
                 Record(changes, person, "hideParentage", person.HideParentage.ToString(), hideParentage.ToString());
                 person.HideParentage = hideParentage;
+                person.SiteFields?.Remove("parentageVisibleTo");
                 break;
 
             case "isalive":

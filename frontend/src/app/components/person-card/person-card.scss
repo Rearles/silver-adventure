@@ -73,6 +73,14 @@
   font-size: 14px;
   font-style: italic;
   color: var(--note);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mark {
+  align-self: center;
 }
 
 .note-parentage,
@@ -121,6 +129,7 @@
 /* Nothing to hover with on a tablet or phone. */
 @media (hover: none) {
   .gm-controls {
+    top: 100%;
     opacity: 1;
     pointer-events: auto;
   }

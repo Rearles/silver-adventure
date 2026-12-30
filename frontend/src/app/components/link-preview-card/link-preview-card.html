@@ -12,7 +12,7 @@
         @if (p.title) {
           {{ p.title }} ·
         }
-        House {{ p.house }}, {{ p.nation }}
+        {{ houseLabel(p.house) }}, {{ p.nation }}
         @if (lifespan()) {
           · {{ lifespan() }}
         }

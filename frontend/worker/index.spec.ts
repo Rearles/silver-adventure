@@ -69,6 +69,97 @@ describe('the site API', () => {
     expect((await call('/api/world/world', gm)).body.people).toEqual([person, hidden]);
   });
 
+  it('sends people, events and pages only to the players chosen', async () => {
+    const forAnn = { visibility: 'hidden', visibleTo: ['ann'] };
+    const event = { title: 'EVENT', type: 'other', startYear: 1, nations: [], houses: [], relatedPersonIds: ['p2'] };
+    const page = { type: 'topic', title: 'PAGE', body: '', relatedPersonIds: ['p2'], relatedEventIds: ['e2'], relatedLoreIds: ['l2'] };
+    await call('/api/world/world', gm, 'POST', { people: [person, { ...person, id: 'p2', name: 'FRIEND', ...forAnn }] });
+    await call('/api/world/world/events', gm, 'POST', {
+      events: [{ ...event, id: 'e1', visibility: 'known' }, { ...event, id: 'e2', title: 'SECRET-EVENT', ...forAnn }],
+    });
+    await call('/api/world/world/lore', gm, 'POST', {
+      lore: [{ ...page, id: 'l1', visibility: 'known' }, { ...page, id: 'l2', title: 'SECRET-PAGE', ...forAnn }],
+    });
+
+    const ann = await signIn('Ann', 'ann-password');
+    const bob = await signIn('Bob', 'bob-password');
+    for (const [path, own] of [['', 'FRIEND'], ['/events', 'SECRET-EVENT'], ['/lore', 'SECRET-PAGE']]) {
+      const annSees = (await call(`/api/world/world${path}`, ann)).text;
+      expect(annSees).toContain(own);
+      expect(annSees).not.toMatch(/visibleTo|"hidden"/);
+      const bobSees = (await call(`/api/world/world${path}`, bob)).text;
+      expect(bobSees).not.toMatch(/FRIEND|SECRET-|visibleTo|"hidden"|p2|e2|l2/);
+    }
+  });
+
+  it('sends each player their own version of an event and a page', async () => {
+    const versions = { ann: 'FOR-ANN' };
+    const event = { id: 'e1', title: 'E', type: 'other', startYear: 1, description: 'COMMON', nations: [], houses: [], relatedPersonIds: [], visibility: 'known', versions };
+    const page = { id: 'l1', type: 'topic', title: 'L', body: 'COMMON', relatedPersonIds: [], relatedEventIds: [], relatedLoreIds: [], visibility: 'known', versions };
+    await call('/api/world/world/events', gm, 'POST', { events: [event] });
+    await call('/api/world/world/lore', gm, 'POST', { lore: [page] });
+    const ann = await signIn('Ann', 'ann-password');
+    const bob = await signIn('Bob', 'bob-password');
+    for (const path of ['/events', '/lore']) {
+      const annReads = (await call(`/api/world/world${path}`, ann)).text;
+      expect(annReads).toContain('FOR-ANN');
+      expect(annReads).not.toMatch(/COMMON|versions/);
+      const bobReads = (await call(`/api/world/world${path}`, bob)).text;
+      expect(bobReads).toContain('COMMON');
+      expect(bobReads).not.toMatch(/FOR-ANN|versions/);
+    }
+  });
+
+  const reveal = (token: string | undefined, id: string, audience: unknown, kind = 'person') =>
+    call('/api/world/world/audience', token, 'POST', { kind, id, audience });
+
+  it('reveals one thing to one player, and only for the GM', async () => {
+    const ann = await signIn('Ann', 'ann-password');
+    const toAnn = { visibility: 'hidden', visibleTo: ['ann'] };
+    expect((await reveal(ann, 'p2', toAnn)).status).toBe(403);
+    expect((await reveal(gm, 'p2', toAnn)).status).toBe(200);
+    expect((await call('/api/world/world', gm)).body.people).toEqual([person, { ...hidden, visibleTo: ['ann'] }]);
+    expect((await call('/api/world/world', ann)).text).toContain('HIDDEN');
+    expect((await call('/api/world/world', await signIn('Bob', 'bob-password'))).text).not.toContain('HIDDEN');
+
+    expect((await reveal(gm, 'not-saved-yet', toAnn)).status).toBe(404);
+    for (const wrong of [null, {}, { visibility: 'x' }, { visibility: 'hidden', visibleTo: 'ann' }]) {
+      expect((await reveal(gm, 'p2', wrong)).status).toBe(400);
+    }
+    expect((await reveal(gm, 'p2', toAnn, 'toString')).status).toBe(400);
+  });
+
+  it('marks what is new or changed for a player until they have seen it', async () => {
+    const ann = await signIn('Ann', 'ann-password');
+    const bob = await signIn('Bob', 'bob-password');
+    const news = async (token?: string) => (await call('/api/world/world/news', token)).body?.news;
+    const see = (token: string | undefined, seen: string[] | null) => call('/api/world/world/news', token, 'POST', { seen });
+    const save = (...people: unknown[]) => call('/api/world/world', gm, 'POST', { people });
+
+    // The first visit is where counting starts.
+    expect(await news(ann)).toEqual([]);
+    expect(await news(bob)).toEqual([]);
+    expect((await call('/api/world/world/news')).status).toBe(401);
+
+    await reveal(gm, 'p2', { visibility: 'hidden', visibleTo: ['ann'] });
+    // p1 is married to p2, which Ann only now learns.
+    expect(await news(ann)).toEqual([{ kind: 'person', id: 'p1', changed: true }, { kind: 'person', id: 'p2', changed: false }]);
+    expect(await news(bob)).toEqual([]);
+    await see(ann, ['person:p2', 'person:unknown']);
+    expect(await news(ann)).toEqual([{ kind: 'person', id: 'p1', changed: true }]);
+    await see(ann, null);
+    expect(await news(ann)).toEqual([]);
+
+    // Only the player whose version changed hears of it.
+    await save({ ...person, bios: { ann: 'FOR-ANN', bob: 'REWRITTEN' }, tags: [], gmNotes: {} }, { ...hidden, visibleTo: ['ann'] });
+    expect(await news(ann)).toEqual([]);
+    expect(await news(bob)).toEqual([{ kind: 'person', id: 'p1', changed: true }]);
+
+    // Hiding someone again must not draw attention to who they were connected to.
+    await reveal(gm, 'p2', { visibility: 'hidden' });
+    expect(await news(ann)).toEqual([]);
+  });
+
   it('announces a save without its content', () => {
     expect(site.announcements).toEqual(['{"kind":"people"}']);
   });

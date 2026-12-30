@@ -1,0 +1,12 @@
+@if (subject(); as item) {
+  <div class="overlay" (click)="onClose()"></div>
+  <div class="panel" role="dialog" aria-modal="true" [attr.aria-label]="item.legend">
+    <h2>{{ item.name }}</h2>
+    <app-visibility-picker
+      [legend]="item.legend"
+      [audience]="item.audience"
+      (audienceChange)="onChange($event)"
+    />
+    <button type="button" class="btn btn-primary" (click)="onClose()">Done</button>
+  </div>
+}

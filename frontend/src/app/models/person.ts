@@ -66,6 +66,10 @@ export interface Person {
    * (secret/rumoured parentage plots).
    */
   hideParentage: boolean;
+  /** When `visibility` is `hidden`, the players who see this person anyway. */
+  visibleTo?: string[];
+  /** When `hideParentage` is set, the players who see the parents anyway. */
+  parentageVisibleTo?: string[];
   gmNotes?: GmNotes;
 }
 
@@ -76,7 +80,10 @@ export interface Person {
  * `PlayerPerson` to a player-facing surface cannot leak GM prep even by
  * accident — the property does not exist on the type.
  */
-export type PlayerPerson = Omit<Person, 'gmNotes' | 'bios' | 'tags'>;
+export type PlayerPerson = Omit<
+  Person,
+  'gmNotes' | 'bios' | 'tags' | 'visibleTo' | 'parentageVisibleTo'
+>;
 
 /**
  * The minimum shape the tree layout, overlap filter, and person card need.
@@ -100,5 +107,7 @@ export interface PersonLike {
   silhouetteFlipped?: boolean;
   generation: number;
   visibility: Visibility;
+  visibleTo?: string[];
   hideParentage: boolean;
+  parentageVisibleTo?: string[];
 }

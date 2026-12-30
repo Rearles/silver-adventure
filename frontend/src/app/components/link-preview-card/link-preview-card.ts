@@ -1,5 +1,6 @@
+import { houseLabel } from '../../models/labels';
 import { NgStyle } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { Component, ElementRef, computed, inject } from '@angular/core';
 import type { PersonLike } from '../../models/person';
 import { LinkPreviewService } from '../../services/link-preview.service';
 import { LoreDataService } from '../../services/lore-data.service';
@@ -24,8 +25,11 @@ const CARD_WIDTH = 320;
   imports: [NgStyle, WikiText],
   templateUrl: './link-preview-card.html',
   styleUrl: './link-preview-card.scss',
+  host: { '(document:pointerdown)': 'onPressAnywhere($event)' },
 })
 export class LinkPreviewCard {
+  readonly houseLabel = houseLabel;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly preview = inject(LinkPreviewService);
   private readonly treeData = inject(TreeDataService);
   private readonly loreData = inject(LoreDataService);
@@ -62,14 +66,23 @@ export class LinkPreviewCard {
     return body.length > 280 ? `${body.slice(0, 280)}…` : body;
   });
 
-  readonly style = computed<Record<string, string>>(() => {
+  readonly style = computed((): Record<string, string> => {
     const rect = this.preview.anchorRect();
-    if (rect === null) return { display: 'none', top: '0', left: '0' };
+    if (rect === null) return { display: 'none' };
     const maxLeft = Math.max(8, window.innerWidth - CARD_WIDTH - 8);
     const left = Math.min(rect.left, maxLeft);
-    const top = rect.bottom + 6;
-    return { display: 'block', top: `${top}px`, left: `${left}px` };
+    // Near the bottom of the screen the card opens upwards instead.
+    const place: Record<string, string> =
+      rect.bottom > window.innerHeight * 0.6
+        ? { bottom: `${window.innerHeight - rect.top + 6}px` }
+        : { top: `${rect.bottom + 6}px` };
+    return { display: 'block', left: `${left}px`, ...place };
   });
+
+  /** A finger never "leaves" the link, so a press elsewhere closes the card. */
+  onPressAnywhere(event: Event): void {
+    if (this.target() !== null && !this.host.nativeElement.contains(event.target as Node)) this.preview.hideNow();
+  }
 
   onCardEnter(): void {
     this.preview.cancelHide();

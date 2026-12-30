@@ -43,20 +43,24 @@
           title="Click to jump here; Ctrl/Cmd-click to combine with the current selection"
           (click)="onHouseClick($event, house)"
         >
-          {{ house }}
+          {{ houseLabel(house) }}
         </button>
       }
     </div>
   </div>
 
+  <!-- Ctrl-click does the same, but a touch screen has no Ctrl key. -->
+  @if (nations().length + houses().length > 2) {
+    <label class="combine" title="Show several houses or nations together">
+      <input type="checkbox" [checked]="combining()" (change)="combining.set($any($event.target).checked)" />
+      Combine
+    </label>
+  }
+
   <p class="counts">
-    @if (isFiltered()) {
-      <span class="count-core">{{ coreCount() }} in focus</span>
-      @if (adjacentCount() > 0) {
-        <span class="count-adjacent">+ {{ adjacentCount() }} related from outside</span>
-      }
-    } @else {
-      <span class="count-core">{{ totalCount() }} people</span>
+    <span class="count-core">{{ coreCount() }} {{ coreCount() === 1 ? 'person' : 'people' }}</span>
+    @if (adjacentCount() > 0) {
+      <span class="count-adjacent">+ {{ adjacentCount() }} related from outside</span>
     }
   </p>
 </div>

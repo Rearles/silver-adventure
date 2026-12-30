@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace DynastyTools.Models;
 
 /// <summary>
@@ -34,6 +37,10 @@ public sealed class DynastyEvent
         "treaty",
         "other",
     ];
+
+    /// <summary>Fields only the site uses, kept so that saving through the tools can't lose them.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? SiteFields { get; set; }
 }
 
 /// <summary>Shape of <c>data/{world}-events.json</c>.</summary>

@@ -47,8 +47,11 @@
               {{ doc.type === 'organization' ? 'Org' : 'Topic' }}
             </span>
             <span class="doc-title">{{ doc.title }}</span>
+            @if (news.markFor('lore', doc.id); as mark) {
+              <span class="mark">{{ mark }}</span>
+            }
             @if (isGmView() && doc.visibility === 'hidden') {
-              <lucide-icon [img]="EyeOffIcon" [size]="13" class="hidden-flag" />
+              <span class="hidden-flag">{{ whoSees(doc) }}</span>
             }
           </button>
         } @empty {
@@ -67,10 +70,10 @@
               <button
                 type="button"
                 class="btn btn-sm"
-                [class.btn-primary]="doc.visibility === 'hidden'"
                 (click)="onToggleVisibility()"
               >
-                {{ doc.visibility === 'hidden' ? 'Hidden from players' : 'Known to players' }}
+                <lucide-icon [img]="doc.visibility === 'hidden' ? EyeOffIcon : EyeIcon" [size]="13" />
+                {{ whoSees(doc) }}
               </button>
               <button type="button" class="btn btn-sm" (click)="startEdit()">
                 <lucide-icon [img]="PencilIcon" [size]="13" />
@@ -133,13 +136,6 @@
               }
             </select>
           </div>
-          <div class="field">
-            <label for="ll-visibility">Visibility</label>
-            <select id="ll-visibility" formControlName="visibility">
-              <option value="known">Known to players</option>
-              <option value="hidden">Hidden from players</option>
-            </select>
-          </div>
         </div>
 
         <div class="field">
@@ -160,6 +156,22 @@
             placeholder="Write the article. Use [[Name]] to link a person or another lore page."
           ></textarea>
         </div>
+
+        <details>
+          <summary>Different versions for players{{ versionCount() ? ' (' + versionCount() + ')' : '' }}</summary>
+          <app-player-versions
+            idPrefix="ll-version-"
+            common="the text above"
+            [versions]="versions()"
+            (versionsChange)="versions.set($event)"
+          />
+        </details>
+
+        <app-visibility-picker
+          legend="Who sees this page"
+          [audience]="audience()"
+          (audienceChange)="audience.set($event)"
+        />
 
         <div class="field">
           <label>Related people</label>

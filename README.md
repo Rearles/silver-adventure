@@ -38,7 +38,16 @@ npm run build          # production build
 - Each person has a biography that everyone knows, plus an optional version for each
   player that replaces it. The Worker removes every other player's version, hidden
   people, events and pages, GM notes and tags before sending anything.
-- Players share the same tree: hiding a person or their parents applies to all.
+- The GM chooses who sees each person, each person's parents, each event and each lore
+  page: everyone, no one, or chosen players. A player added later doesn't see the items
+  limited to chosen players until the GM ticks them. Generations are renumbered for each
+  player, so a hidden person leaves no gap.
+- The GM's texts are never rewritten. When a biography, event or page gives the full name
+  of something its reader can't see, a **spoilers** button lists it for the GM.
+- Events and lore pages can also have a version of their text per player.
+- **Reveal** shows or hides one thing for one player at once, without saving other edits.
+- Players see what is new or changed since they last looked, on any device. Counting starts
+  at a player's first visit. Losing sight of something is never marked.
 - **View as** shows the GM what one player sees.
 - Eight wrong passwords for a name lock it for ten minutes on that connection.
 

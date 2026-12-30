@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { GmNotes, Person, PersonLike, PlayerPerson, Visibility } from '../models/person';
+import { type Audience, audienceFields, parentageFields } from '../models/audience';
+import type { GmNotes, Person, PersonLike, PlayerPerson } from '../models/person';
 import { applyOverlapFilter, collectHouses, collectNations, toPlayerPeople } from '../models/projection';
 import type { FilteredPerson } from '../models/projection';
 import type { WorldPeopleFile } from '../models/world';
@@ -301,7 +302,7 @@ export class TreeDataService {
   }
 
   addPerson(draft: Omit<Person, 'id'> & { id?: string }): Person {
-    const id = draft.id ?? this.nextId();
+    const id = draft.id ?? crypto.randomUUID();
     const person: Person = { ...draft, id };
     this.commit([...this._people(), person]);
     return person;
@@ -330,24 +331,17 @@ export class TreeDataService {
     );
   }
 
-  setVisibility(id: string, visibility: Visibility): void {
-    this.updatePerson(id, { visibility });
+  /** `alreadySaved`: the server has this change, so it doesn't count as an unsaved edit. */
+  setAudience(id: string, audience: Audience, alreadySaved = false): void {
+    const wasDirty = this._dirty();
+    this.updatePerson(id, audienceFields(audience));
+    if (alreadySaved && !wasDirty) this.markSaved(this.serialize());
   }
 
-  toggleVisibility(id: string): void {
-    const person = this.personById(id);
-    if (person === undefined) return;
-    this.setVisibility(id, person.visibility === 'known' ? 'hidden' : 'known');
-  }
-
-  setHideParentage(id: string, hideParentage: boolean): void {
-    this.updatePerson(id, { hideParentage });
-  }
-
-  toggleHideParentage(id: string): void {
-    const person = this.personById(id);
-    if (person === undefined) return;
-    this.setHideParentage(id, !person.hideParentage);
+  setParentageAudience(id: string, audience: Audience, alreadySaved = false): void {
+    const wasDirty = this._dirty();
+    this.updatePerson(id, parentageFields(audience));
+    if (alreadySaved && !wasDirty) this.markSaved(this.serialize());
   }
 
   updateGmNotes(id: string, gmNotes: GmNotes): void {
@@ -370,13 +364,6 @@ export class TreeDataService {
 
   nameFor(id: string): string {
     return this.displayPeople().find((person) => person.id === id)?.name ?? id;
-  }
-
-  private nextId(): string {
-    let counter = this._people().length + 1;
-    const taken = new Set(this._people().map((person) => person.id));
-    while (taken.has(`p${counter}`)) counter += 1;
-    return `p${counter}`;
   }
 }
 

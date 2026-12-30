@@ -1,5 +1,7 @@
+import { type Audience, type SharedKind, audienceFields, parentageFields } from '../src/app/models/audience';
 import type { DynastyEvent } from '../src/app/models/dynasty-event';
 import type { LoreDoc } from '../src/app/models/lore-doc';
+import { fingerprints } from '../src/app/models/news';
 import type { Person } from '../src/app/models/person';
 import { toPlayerEvents, toPlayerLore, toPlayerPeople } from '../src/app/models/projection';
 import type { Env } from './env';
@@ -11,6 +13,7 @@ import {
   issueSessionToken,
   readSessionToken,
 } from './auth';
+import { markSeen, readNews } from './news';
 import { findByName, readPlayers, removePlayer, savePlayer, toPlayerInfo } from './players';
 import { WorldRoom } from './world-room';
 
@@ -137,7 +140,8 @@ async function readList<T>(env: Env, world: string, kind: WorldKind): Promise<T[
 
 /**
  * GET /api/world/:world[/events|/lore]. The GM gets everything. A player gets only
- * what is theirs: another player's biographies are removed here, before sending.
+ * what is theirs: anything hidden from them, and every other player's biographies, are
+ * removed here, before sending.
  */
 async function readWorld(env: Env, world: string, kind: WorldKind, viewer: Viewer): Promise<Response> {
   if (viewer.role === 'gm') return json({ [kind]: await readList(env, world, kind) });
@@ -146,9 +150,17 @@ async function readWorld(env: Env, world: string, kind: WorldKind, viewer: Viewe
   if (kind === 'people') return json({ people: toPlayerPeople(people, viewer.playerId) });
 
   const events = await readList<DynastyEvent>(env, world, 'events');
-  if (kind === 'events') return json({ events: toPlayerEvents(events, people) });
+  if (kind === 'events') return json({ events: toPlayerEvents(events, people, viewer.playerId) });
 
-  return json({ lore: toPlayerLore(await readList<LoreDoc>(env, world, 'lore'), people, events) });
+  const lore = await readList<LoreDoc>(env, world, 'lore');
+  return json({ lore: toPlayerLore(lore, people, events, viewer.playerId) });
+}
+
+async function saveList(env: Env, world: string, kind: WorldKind, text: string): Promise<void> {
+  await env.WORLD_BUCKET.put(world + FILE_SUFFIX[kind], text, {
+    httpMetadata: { contentType: 'application/json' },
+  });
+  await env.WORLD_ROOM.get(env.WORLD_ROOM.idFromName(world)).announce(kind);
 }
 
 async function writeWorld(request: Request, env: Env, world: string, kind: WorldKind): Promise<Response> {
@@ -161,10 +173,61 @@ async function writeWorld(request: Request, env: Env, world: string, kind: World
   }
   if (!Array.isArray(list)) return jsonError(400, `expected { ${kind}: [...] }`);
 
-  await env.WORLD_BUCKET.put(world + FILE_SUFFIX[kind], text, {
-    httpMetadata: { contentType: 'application/json' },
-  });
-  await env.WORLD_ROOM.get(env.WORLD_ROOM.idFromName(world)).announce(kind);
+  await saveList(env, world, kind, text);
+  return json({ ok: true });
+}
+
+const LIST_OF: Readonly<Record<SharedKind, WorldKind>> = {
+  person: 'people',
+  parents: 'people',
+  event: 'events',
+  lore: 'lore',
+};
+
+/**
+ * POST /api/world/:world/audience: sets who sees one thing, and nothing else, so the GM can
+ * reveal something mid-game without saving edits that aren't finished.
+ */
+async function setAudience(request: Request, env: Env, world: string): Promise<Response> {
+  const body = await readBody(request);
+  const kind = body?.['kind'] as SharedKind;
+  const audience = body?.['audience'] as Partial<Audience> | null | undefined;
+  const players = audience?.visibleTo ?? [];
+  if (
+    !Object.hasOwn(LIST_OF, String(kind)) ||
+    (audience?.visibility !== 'known' && audience?.visibility !== 'hidden') ||
+    !Array.isArray(players) ||
+    !players.every((id) => typeof id === 'string')
+  ) {
+    return jsonError(400, 'That did not work. Try again.');
+  }
+
+  const chosen: Audience = { visibility: audience.visibility, visibleTo: players };
+  const list = await readList<{ id: string }>(env, world, LIST_OF[kind]);
+  const at = list.findIndex(({ id }) => id === body?.['id']);
+  if (at === -1) return jsonError(404, 'Save your changes first, then reveal it.');
+  list[at] = { ...list[at], ...(kind === 'parents' ? parentageFields(chosen) : audienceFields(chosen)) };
+  await saveList(env, world, LIST_OF[kind], JSON.stringify({ [LIST_OF[kind]]: list }));
+  return json({ ok: true });
+}
+
+/** GET /api/world/:world/news: what is new to this player. POST: what they have now seen. */
+async function handleNews(request: Request, env: Env, world: string, playerId: string): Promise<Response> {
+  const [people, events, lore] = await Promise.all([
+    readList<Person>(env, world, 'people'),
+    readList<DynastyEvent>(env, world, 'events'),
+    readList<LoreDoc>(env, world, 'lore'),
+  ]);
+  const now = fingerprints(
+    toPlayerPeople(people, playerId),
+    toPlayerEvents(events, people, playerId),
+    toPlayerLore(lore, people, events, playerId),
+  );
+  if (request.method === 'GET') return json({ news: await readNews(env, world, playerId, now) });
+
+  const seen = (await readBody(request))?.['seen'];
+  if (seen !== null && !Array.isArray(seen)) return jsonError(400, 'expected { seen: [...] }');
+  await markSeen(env, world, playerId, now, seen === null ? null : seen.map(String));
   return json({ ok: true });
 }
 
@@ -188,6 +251,16 @@ export default {
     if (area === 'players' && part === undefined) {
       if (viewer.role !== 'gm') return jsonError(403, 'Only the GM can do that.');
       return handlePlayers(request, env, rawName === undefined ? undefined : decodeURIComponent(rawName));
+    }
+
+    if (area === 'world' && rawName && part === 'audience' && request.method === 'POST') {
+      if (viewer.role !== 'gm') return jsonError(403, 'Only the GM can do that.');
+      return setAudience(request, env, decodeURIComponent(rawName));
+    }
+
+    if (area === 'world' && rawName && part === 'news' && (request.method === 'GET' || request.method === 'POST')) {
+      if (viewer.role === 'gm') return json({ news: [] });
+      return handleNews(request, env, decodeURIComponent(rawName), viewer.playerId);
     }
 
     if (area === 'world' && rawName && (part === undefined || part === 'events' || part === 'lore')) {

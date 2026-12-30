@@ -1,0 +1,19 @@
+<header>
+  <h2>New to you</h2>
+  <button type="button" class="btn btn-sm" (click)="closed.emit()">Close</button>
+</header>
+<ul>
+  @for (row of rows(); track row.item.kind + row.item.id) {
+    <li>
+      <button type="button" (click)="onOpen(row.item)">
+        {{ row.name }}
+        <span>{{ row.item.kind }}{{ row.item.changed ? ', changed' : '' }}</span>
+      </button>
+    </li>
+  } @empty {
+    <li>You have seen everything.</li>
+  }
+</ul>
+<footer>
+  <button type="button" class="btn" (click)="onAllSeen()">Mark all as seen</button>
+</footer>

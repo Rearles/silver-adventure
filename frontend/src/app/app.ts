@@ -9,6 +9,12 @@ import { PersonForm } from './components/person-form/person-form';
 import { PlayerLogins } from './components/player-logins/player-logins';
 import { TimelineView } from './components/timeline-view/timeline-view';
 import { TreeView } from './components/tree-view/tree-view';
+import { NewsList } from './components/news-list/news-list';
+import { QuickReveal } from './components/quick-reveal/quick-reveal';
+import { NewsService } from './services/news.service';
+import { VisibilityDialog } from './components/visibility-dialog/visibility-dialog';
+import { houseLabel } from './models/labels';
+import { findMentions } from './models/mentions';
 import { downloadTextFile } from './services/file-export';
 import { LoreDataService } from './services/lore-data.service';
 import { LoreUiService } from './services/lore-ui.service';
@@ -16,6 +22,7 @@ import { PlayersService } from './services/players.service';
 import { SessionService } from './services/session.service';
 import { TimelineDataService } from './services/timeline-data.service';
 import { TreeDataService } from './services/tree-data.service';
+import { VisibilityDialogService } from './services/visibility-dialog.service';
 import { ViewModeService } from './services/view-mode.service';
 
 /** `null` = closed; `{ id: null }` = adding; `{ id }` = editing that person. */
@@ -50,9 +57,12 @@ function postWorld(path: string, body: string, token: string): Promise<Response>
     LinkPreviewCard,
     LoreLibrary,
     LucideAngularModule,
+    NewsList,
     PersonForm,
+    QuickReveal,
     TimelineView,
     TreeView,
+    VisibilityDialog,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -69,6 +79,9 @@ export class App {
   private readonly session = inject(SessionService);
   private readonly playersService = inject(PlayersService);
 
+  private readonly news = inject(NewsService);
+  private readonly visibilityDialog = inject(VisibilityDialogService);
+
   readonly EyeIcon = Eye;
   readonly EyeOffIcon = EyeOff;
 
@@ -78,20 +91,38 @@ export class App {
   readonly players = this.playersService.players;
   readonly viewingAs = this.viewMode.viewingAs;
   readonly showLogins = signal<boolean>(false);
+  readonly showMentions = signal<boolean>(false);
+  readonly showReveal = signal<boolean>(false);
+  readonly showNews = signal<boolean>(false);
+  readonly newsCount = computed(() => this.news.items().length);
+  /** Texts that name something hidden from the player reading them. */
+  readonly mentions = computed(() =>
+    this.isGmView()
+      ? findMentions(
+          this.treeData.gmPeople(),
+          this.timelineData.gmEvents(),
+          this.loreData.gmLore(),
+          this.players(),
+        )
+      : [],
+  );
 
   readonly isGmView = this.viewMode.isGmView;
   readonly isPlayerPreview = this.viewMode.isPlayerPreview;
+  /** Which half a small screen shows. Larger screens show both. */
+  readonly pane = signal<'tree' | 'timeline'>('tree');
+  readonly personSelected = computed(() => this.viewMode.selectedPersonId() !== null);
   readonly world = this.treeData.world;
 
   /**
-   * "House {name}" when exactly one house is in focus.
+   * The house's name when exactly one house is in focus.
    * TODO(rework-event-dates plan, next step): with true multi-select, 2+
    * houses selected together falls back to the unfiltered title below — how
    * a combined selection should read is next step's call, not decided here.
    */
   readonly pageTitle = computed<string>(() => {
     const houses = this.viewMode.filter().houses;
-    return houses.length === 1 ? `House ${houses[0]}` : 'Family trees';
+    return houses.length === 1 ? houseLabel(houses[0]) : 'Family trees';
   });
 
   /**
@@ -125,6 +156,25 @@ export class App {
   readonly showLore = computed<boolean>(() => this.loreOpen() || this.loreUi.openDocId() !== null);
 
   constructor() {
+    // Tapping someone on the tree is how to read about them, and that is on the other half.
+    effect(() => this.pane.set(this.personSelected() ? 'timeline' : 'tree'));
+
+    // Asks what is new to a player whenever their people, events or pages have arrived.
+    effect(() => {
+      this.treeData.gmPeople();
+      this.timelineData.gmEvents();
+      this.loreData.gmLore();
+      if (this.session.token() !== null && !this.session.isGm()) untracked(() => this.news.loadSoon());
+    });
+
+    // Tapping something is having seen it.
+    effect(() => {
+      const person = this.viewMode.selectedPersonId();
+      const event = this.viewMode.selectedEventId();
+      if (person !== null) this.news.markSeen('person', person);
+      if (event !== null) this.news.markSeen('event', event);
+    });
+
     // Runs on every sign-in and sign-out. Emptying everything first means nothing the
     // last person loaded can be shown to the next one.
     effect(() => {
@@ -137,15 +187,21 @@ export class App {
           if (token !== null) void data.load();
         }
         this.playersService.reset();
+        this.news.reset();
         if (this.session.isGm()) void this.playersService.load();
       });
     });
   }
 
   private closePanels(): void {
+    this.pane.set('tree');
     this.formTarget.set(null);
     this.dossierPersonId.set(null);
     this.showLogins.set(false);
+    this.showMentions.set(false);
+    this.showReveal.set(false);
+    this.showNews.set(false);
+    this.visibilityDialog.close();
     this.statusMessage.set(null);
     this.onCloseLore();
   }

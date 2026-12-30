@@ -187,3 +187,73 @@ lucide-angular {
   display: inline-flex;
   align-items: center;
 }
+
+/* Something this player hasn't looked at yet. */
+.mark {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 0 7px;
+  font-size: 14px;
+  font-style: italic;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+details > summary {
+  font-size: 16px;
+  cursor: pointer;
+}
+
+details[open] > summary {
+  margin-bottom: 10px;
+}
+
+/* Fingers need bigger targets than a mouse pointer. */
+@media (pointer: coarse) {
+  .btn,
+  .chip-btn,
+  .results button,
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  summary,
+  .trigger {
+    min-height: 44px;
+  }
+
+  summary {
+    padding: 10px 0;
+  }
+
+  .chip-btn {
+    min-width: 32px;
+  }
+
+  .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .zoom-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .chip button,
+  .nav-btn,
+  .day-btn {
+    min-width: 32px;
+    min-height: 36px;
+  }
+
+  label:has(> input[type='checkbox'], > input[type='radio']) {
+    min-height: 40px;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    min-width: 20px;
+    min-height: 20px;
+  }
+}

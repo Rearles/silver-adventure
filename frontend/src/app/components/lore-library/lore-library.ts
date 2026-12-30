@@ -2,7 +2,13 @@ import { Component, computed, effect, inject, output, signal } from '@angular/co
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Eye, EyeOff, LucideAngularModule, Pencil, Plus, Trash2, X } from 'lucide-angular';
 import { LORE_DOC_TYPES, type LoreDoc, type LoreDocType } from '../../models/lore-doc';
-import type { Visibility } from '../../models/person';
+import { type Audience, EVERYONE, audienceFields, audienceLabel } from '../../models/audience';
+import { PlayersService } from '../../services/players.service';
+import { NewsService } from '../../services/news.service';
+import { VisibilityDialogService } from '../../services/visibility-dialog.service';
+import { type Versions, tidyVersions } from '../../models/versions';
+import { PlayerVersions } from '../player-versions/player-versions';
+import { VisibilityPicker } from '../visibility-picker/visibility-picker';
 import { LoreDataService } from '../../services/lore-data.service';
 import { LoreUiService } from '../../services/lore-ui.service';
 import { TimelineDataService } from '../../services/timeline-data.service';
@@ -30,7 +36,7 @@ const NEW_DOC = '__new__';
  */
 @Component({
   selector: 'app-lore-library',
-  imports: [ReactiveFormsModule, LucideAngularModule, WikiText],
+  imports: [ReactiveFormsModule, LucideAngularModule, PlayerVersions, VisibilityPicker, WikiText],
   templateUrl: './lore-library.html',
   styleUrl: './lore-library.scss',
 })
@@ -71,14 +77,14 @@ export class LoreLibrary {
 
   readonly selectedDoc = computed<LoreDoc | undefined>(() => {
     const id = this.selectedId();
-    return id === null ? undefined : this.loreData.docById(id);
+    return id === null ? undefined : this.loreData.displayLore().find((doc) => doc.id === id);
   });
 
   readonly relatedPeople = computed(() => {
     const doc = this.selectedDoc();
     if (doc === undefined) return [];
     return doc.relatedPersonIds
-      .map((id) => this.treeData.personById(id))
+      .map((id) => this.treeData.displayPeople().find((person) => person.id === id))
       .filter((p): p is NonNullable<typeof p> => p !== undefined);
   });
 
@@ -86,7 +92,7 @@ export class LoreLibrary {
     const doc = this.selectedDoc();
     if (doc === undefined) return [];
     return doc.relatedEventIds
-      .map((id) => this.timelineData.eventById(id))
+      .map((id) => this.timelineData.displayEvents().find((event) => event.id === id))
       .filter((e): e is NonNullable<typeof e> => e !== undefined);
   });
 
@@ -94,7 +100,7 @@ export class LoreLibrary {
     const doc = this.selectedDoc();
     if (doc === undefined) return [];
     return doc.relatedLoreIds
-      .map((id) => this.loreData.docById(id))
+      .map((id) => this.loreData.displayLore().find((other) => other.id === id))
       .filter((d): d is LoreDoc => d !== undefined);
   });
 
@@ -105,8 +111,21 @@ export class LoreLibrary {
     type: this.formBuilder.nonNullable.control<LoreDocType>('topic'),
     subjectName: [''],
     body: [''],
-    visibility: this.formBuilder.nonNullable.control<Visibility>('known'),
   });
+
+  /** Each player's own text while the form is open. */
+  readonly versions = signal<Versions>({});
+  readonly versionCount = computed(() => Object.keys(tidyVersions(this.versions()) ?? {}).length);
+
+  /** Who sees the page in the open form. */
+  readonly audience = signal<Audience>(EVERYONE);
+  private readonly players = inject(PlayersService).players;
+  readonly news = inject(NewsService);
+  private readonly visibilityDialog = inject(VisibilityDialogService);
+
+  whoSees(doc: LoreDoc): string {
+    return audienceLabel(doc, this.players());
+  }
 
   readonly relatedPersonIds = signal<string[]>([]);
   readonly relatedEventIds = signal<string[]>([]);
@@ -142,6 +161,12 @@ export class LoreLibrary {
   });
 
   constructor() {
+    // Opening a page, however it was opened, is having seen it.
+    effect(() => {
+      const doc = this.selectedDoc();
+      if (doc !== undefined && this.mode() === 'article') this.news.markSeen('lore', doc.id);
+    });
+
     // A wiki-link click elsewhere in the app opens the library straight to a doc.
     effect(() => {
       const id = this.loreUi.openDocId();
@@ -182,7 +207,9 @@ export class LoreLibrary {
   }
 
   startCreate(): void {
-    this.form.reset({ title: '', type: 'topic', subjectName: '', body: '', visibility: 'known' });
+    this.form.reset({ title: '', type: 'topic', subjectName: '', body: '' });
+    this.audience.set(EVERYONE);
+    this.versions.set({});
     this.relatedPersonIds.set([]);
     this.relatedEventIds.set([]);
     this.relatedLoreIds.set([]);
@@ -201,8 +228,9 @@ export class LoreLibrary {
       type: doc.type,
       subjectName: doc.subjectName ?? '',
       body: doc.body,
-      visibility: doc.visibility,
     });
+    this.audience.set(doc);
+    this.versions.set({ ...doc.versions });
     this.relatedPersonIds.set([...doc.relatedPersonIds]);
     this.relatedEventIds.set([...doc.relatedEventIds]);
     this.relatedLoreIds.set([...doc.relatedLoreIds]);
@@ -264,7 +292,8 @@ export class LoreLibrary {
       type: value.type,
       subjectName: trimmedSubject !== '' ? trimmedSubject : undefined,
       body: value.body.trim(),
-      visibility: value.visibility,
+      ...audienceFields(this.audience()),
+      versions: tidyVersions(this.versions()),
       relatedPersonIds: this.relatedPersonIds(),
       relatedEventIds: this.relatedEventIds(),
       relatedLoreIds: this.relatedLoreIds(),
@@ -291,7 +320,7 @@ export class LoreLibrary {
   onToggleVisibility(): void {
     const id = this.selectedId();
     if (id === null || id === NEW_DOC) return;
-    this.loreData.toggleVisibility(id);
+    this.visibilityDialog.open('lore', id);
   }
 
   onClose(): void {
