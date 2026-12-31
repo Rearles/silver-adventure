@@ -14,10 +14,10 @@ const savePdf = (() => {
   }
   const known = x => Object.values(FACES).flat().some(n => 'bache-' + n === x);
   /* What the sheet prints. The words for the GM only, and what this page remembers for itself, are left out. */
-  const forSheet = b => { const {ui, secret, ...x} = JSON.parse(JSON.stringify(b)); x.notes = [x.looks && 'Appearance. ' + x.looks, x.person && 'Personality. ' + x.person, x.story].filter(Boolean).join('\n\n'); return x; };
+  const forSheet = b => { const {ui, secret, ...x} = JSON.parse(JSON.stringify(b)); x.notes = [x.looks && 'Appearance. ' + x.looks, x.person && 'Personality. ' + x.person, x.story, x.notes].filter(Boolean).join('\n\n'); return x; };
   return async (b, w) => {
     const fonts = await ready(), x = forSheet(b), [frame, tail, face] = await Promise.all([png('crest-frame'), png('crest-frame', [160, 650, 190, 158], false, 60), known(x.silhouette) ? png(x.silhouette, [], x.silhouetteFlipped) : null]);
-    const bytes = await makeSheet(x, w, x.family, fonts, {frame, tail, face}), name = (x.name || 'Character').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim() || 'Character';
+    const bytes = await makeSheet(x, w, x.family, fonts, {frame, tail, face}), name = (x.name || SHEET.word).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim() || SHEET.word;
     const a = Object.assign(document.createElement('a'), {download: name + '.pdf', href: URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}))});
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   };

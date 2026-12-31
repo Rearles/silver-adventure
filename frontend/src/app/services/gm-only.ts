@@ -3,7 +3,7 @@
  * that nothing in it reaches a player's browser.
  */
 export const GM_WORDS = {
-  link: { href: 'npc-creator/', text: 'NPC Creator' },
+  link: { href: 'npc-creator/', text: 'NPC Creator and Tracker' },
   importTitle: 'Load an NPC creator PDF as a new person, or a file made with Export',
   emptyWorld: 'It can be filled in from an NPC Creator PDF.',
   fillIn: 'Fill in from an NPC creator PDF',

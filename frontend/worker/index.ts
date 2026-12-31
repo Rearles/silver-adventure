@@ -29,9 +29,26 @@ import {
   readSessionToken,
 } from './auth';
 import { markSeen, readNews } from './news';
-import { isNpcId, listNpcs, readNpc, removeNpc, saveNpc } from './npcs';
+import { place } from './npc-tree';
+import {
+  changeNpc,
+  isNpcId,
+  listDeletedNpcs,
+  listNpcs,
+  openPdf,
+  patchNpc,
+  readNpc,
+  readTracker,
+  removeNpc,
+  removePdf,
+  restoreNpc,
+  saveNpc,
+  savePdf,
+  saveTracker,
+} from './npcs';
 import { findByName, readPlayers, removePlayer, savePlayer, toPlayerInfo } from './players';
 import { markStoryRead, readStory, saveStory, toPlayerStory } from './story';
+import { readStored, writeStored } from './stored';
 import { WorldRoom } from './world-room';
 
 // wrangler looks for the Durable Object class among this module's exports.
@@ -116,6 +133,9 @@ async function servePage(request: Request, env: Env): Promise<Response> {
     const viewer = token === undefined ? null : await viewerOf(token, env);
     if (viewer?.role !== 'gm') return nothingHere();
   }
+  // An NPC's own PDF sheet. Its name comes last in the address, so that a saved copy gets it.
+  const pdf = /^npc-creator\/pdfs\/([\w-]+)\//.exec(path);
+  if (pdf !== null) return (await openPdf(env, pdf[1])) ?? nothingHere();
   const page = await env.ASSETS.fetch(request);
   if (page.status === 404) return nothingHere();
   if (!closed) return page;
@@ -200,25 +220,88 @@ async function handlePlayers(request: Request, env: Env, id: string | undefined)
   return json({ players: (await readPlayers(env)).map(toPlayerInfo) });
 }
 
-/** /api/npcs: what the GM has made in the NPC Creator. */
-async function handleNpcs(request: Request, env: Env, id: string | undefined): Promise<Response> {
+/** /api/npcs: what the GM has made in the NPC Creator, with what the tracker knows about each. */
+async function handleNpcs(
+  request: Request,
+  env: Env,
+  id: string | undefined,
+  action: string | undefined,
+): Promise<Response> {
   if (id === undefined) {
-    return request.method === 'GET' ? json({ npcs: await listNpcs(env) }) : jsonError(405, 'not allowed');
+    if (request.method !== 'GET') return jsonError(405, 'not allowed');
+    const [npcs, deleted] = await Promise.all([listNpcs(env), listDeletedNpcs(env)]);
+    return json({ npcs, deleted });
   }
   if (!isNpcId(id)) return jsonError(400, 'not an id');
+  if (action !== undefined) {
+    if (request.method !== 'POST') return jsonError(405, 'not allowed');
+    if (action === 'tree') return placeNpc(env, id, (await readBody(request))?.['again'] === true);
+    if (action !== 'restore') return new Response('Not found', { status: 404 });
+    return (await restoreNpc(env, id)) ? json({ ok: true }) : jsonError(404, 'There is no such NPC.');
+  }
   if (request.method === 'GET') {
     const npc = await readNpc(env, id);
-    return npc === null ? jsonError(404, 'There is no such NPC.') : json({ npc });
+    return npc === null ? jsonError(404, 'There is no such NPC.') : json({ npc: npc.value });
   }
   if (request.method === 'PUT') {
     const error = await saveNpc(env, id, await request.text());
     return error === null ? json({ ok: true }) : jsonError(400, error);
+  }
+  if (request.method === 'PATCH') {
+    const saved = await patchNpc(env, id, await request.text());
+    return Array.isArray(saved) ? jsonError(...saved) : json({ npc: saved });
   }
   if (request.method === 'DELETE') {
     await removeNpc(env, id);
     return json({ ok: true });
   }
   return jsonError(405, 'not allowed');
+}
+
+/** POST /api/npcs/:id/tree: puts the NPC on their house's family tree, or brings them up to date there. */
+async function placeNpc(env: Env, id: string, again: boolean): Promise<Response> {
+  const [nations, npcs] = await Promise.all([readList<Nation>(env, 'world', 'nations'), listNpcs(env)]);
+  const npc = Object.hasOwn(npcs, id) ? npcs[id] : undefined;
+  if (npc === undefined) return jsonError(404, 'There is no such NPC.');
+  const taken = new Set(Object.entries(npcs).flatMap(([other, { tree }]) => (other === id || !tree ? [] : [tree.id])));
+
+  for (let tries = 0; tries < 5; tries++) {
+    const stored = await readStored<{ people?: Person[] }>(env, fileKey('world', 'people'));
+    const placing = place(npc, stored?.value.people ?? [], nations, taken, crypto.randomUUID(), again);
+    if (!('person' in placing)) return json({ state: placing.state });
+
+    const { state, people, person, wrote } = placing;
+    if (person !== stored?.value.people?.find((each) => each.id === person.id)) {
+      if (!(await writeStored(env, fileKey('world', 'people'), { people }, stored?.etag))) continue;
+      await env.WORLD_ROOM.get(env.WORLD_ROOM.idFromName('world')).announce('people');
+    }
+    await changeNpc(env, id, (now) => ({ ...now, tree: { id: person.id, wrote } }));
+    return json({ state, id: person.id, house: person.house, visibility: person.visibility });
+  }
+  return jsonError(409, 'The family trees are being saved somewhere else. Try again.');
+}
+
+/** /api/npc-pdfs/:id: the PDF sheets that the GM attaches to NPCs. */
+async function handleNpcPdf(request: Request, env: Env, id: string): Promise<Response> {
+  if (!isNpcId(id) || id !== id.toLowerCase()) return jsonError(400, 'not an id');
+  if (request.method === 'PUT') {
+    const error = await savePdf(env, id, await request.arrayBuffer());
+    return error === null ? json({ ok: true }) : jsonError(400, error);
+  }
+  if (request.method !== 'DELETE') return jsonError(405, 'not allowed');
+  await removePdf(env, id);
+  return json({ ok: true });
+}
+
+/** /api/npc-tracker: the player characters that NPCs are rated for, and the GM's own wording. */
+async function handleTracker(request: Request, env: Env): Promise<Response> {
+  if (request.method === 'PUT') {
+    const error = await saveTracker(env, await readBody(request));
+    if (error !== null) return jsonError(400, error);
+  } else if (request.method !== 'GET') {
+    return jsonError(405, 'not allowed');
+  }
+  return json(await readTracker(env, await readPlayers(env)));
 }
 
 const answer = ([status, body]: Answer): Response => json(body, status);
@@ -473,8 +556,10 @@ export default {
     }
 
     // To a player, this address answers like one that doesn't exist.
-    if (area === 'npcs' && part === undefined && viewer.role === 'gm') {
-      return handleNpcs(request, env, rawName);
+    if (viewer.role === 'gm') {
+      if (area === 'npcs') return handleNpcs(request, env, rawName, part);
+      if (area === 'npc-pdfs' && rawName && part === undefined) return handleNpcPdf(request, env, rawName);
+      if (area === 'npc-tracker' && rawName === undefined) return handleTracker(request, env);
     }
 
     if (area === 'world' && rawName && part === 'audience' && request.method === 'POST') {

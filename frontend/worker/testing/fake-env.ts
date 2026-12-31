@@ -37,8 +37,9 @@ export function fakeEnv(settings: Pick<Env, 'GM_PASSWORD' | 'SESSION_SECRET' | '
       },
     },
     WORLD_BUCKET: {
-      get: async (key: string) => (files.has(key) ? { text: async () => files.get(key), etag: marks.get(key) ?? 'first' } : null),
-      put: async (key: string, value: string, options?: { onlyIf?: { etagMatches?: string } }) => {
+      get: async (key: string) => (files.has(key) ? { text: async () => files.get(key), arrayBuffer: async () => new TextEncoder().encode(files.get(key)).buffer, etag: marks.get(key) ?? 'first' } : null),
+      put: async (key: string, given: string | ArrayBuffer, options?: { onlyIf?: { etagMatches?: string } }) => {
+        const value = typeof given === 'string' ? given : new TextDecoder().decode(given);
         const wanted = options?.onlyIf?.etagMatches;
         if (wanted !== undefined && wanted !== (marks.get(key) ?? 'first')) return null;
         files.set(key, value);

@@ -1,7 +1,7 @@
 /* The rulebook in a tab of its own, at the page after the # in the address. The file is the one
    the GM chose in the creator, read from this browser's own storage. */
 (async () => {
-  const $ = id => document.getElementById(id), sheet = document.querySelector('.sheet'), canvas = sheet.querySelector('canvas');
+  const $ = id => document.getElementById(id), sheet = document.querySelector('.shown'), canvas = sheet.querySelector('canvas');
   let page = 1, last = 0, zoom = 1;
   const asked = () => Math.floor(+location.hash.slice(1)) || 1;
   function show(top) {
@@ -12,10 +12,10 @@
     if (top) sheet.scrollTo(0, 0);
     return book.draw(canvas, page, Math.floor(Math.min(sheet.clientWidth, 1000) * zoom)).then(() => { $('say').hidden = true; }, fail);
   }
-  function fail(e) { console.error(e); $('say').hidden = false; $('say').textContent = 'This page could not be opened. Choose the PDF again on the first page of the NPC Creator.'; }
+  function fail(e) { console.error(e); $('say').hidden = false; $('say').textContent = 'This page could not be opened. Choose the PDF again under Settings in the NPC Creator.'; }
   const turn = n => { if (page + n < 1 || page + n > last) return; page += n; show(true); };
   await book.start();
-  if (!book.there) { $('turn').hidden = true; $('say').textContent = 'No rulebook is kept in this browser yet. Choose your PDF on the first page of the NPC Creator, then open this again.'; return; }
+  if (!book.there) { $('turn').hidden = true; $('say').textContent = 'No rulebook is kept in this browser yet. Choose your PDF under Settings in the NPC Creator, then open this again.'; return; }
   try { last = await book.pages(); } catch (e) { return fail(e); }
   $('less').onclick = () => turn(-1); $('more').onclick = () => turn(1);
   $('out').onclick = () => { zoom -= .25; show(); }; $('in').onclick = () => { zoom += .25; show(); };
