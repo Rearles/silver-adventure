@@ -4,10 +4,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="creator.css">
+<link rel="stylesheet" href="../character-creator/creator.css"><link rel="stylesheet" href="npc.css">
 </head><body class="alone">
-<header id="turn"><h1 class="sr">Your rulebook</h1><button id="less">‹</button><label>Page <input id="at" aria-label="Page" inputmode="numeric" autocomplete="off"></label><button id="more">›</button><span class="gap"></span><button id="out" aria-label="Smaller">−</button><button id="in" aria-label="Larger">+</button></header>
+<header id="turn"><h1 class="away">Your rulebook</h1><button id="less">‹</button><label>Page <input id="at" aria-label="Page" inputmode="numeric" autocomplete="off"></label><button id="more">›</button><span class="gap"></span><button id="out" aria-label="Smaller">−</button><button id="in" aria-label="Larger">+</button></header>
 <p id="say" role="status">Opening your rulebook…</p>
-<main class="sheet" tabindex="0" aria-label="Rulebook page"><div class="leaf"><canvas role="img" aria-label="Rulebook page"></canvas></div></main>
+<main class="shown" tabindex="0" aria-label="Rulebook page"><div class="leaf"><canvas role="img" aria-label="Rulebook page"></canvas></div></main>
 <script src="book.js"></script><script src="reader.js"></script>
 </body></html>

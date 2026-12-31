@@ -30,13 +30,20 @@ it('explains every asset and flaw, at exactly the ratings it has', () => {
   }
 });
 
-it('only suggests things that exist', () => {
-  for (const suits of Object.values<any>(words.SUITS)) {
-    for (const race of suits.race) expect(rules.RACES[race]).toBeTruthy();
-    for (const skill of suits.skill) expect(skills).toContain(skill);
-    for (const school of suits.school) expect(rules.SCHOOLS).toContain(school);
-    expect(rules.SKILLS.map(([group]: [string]) => group)).toContain(suits.group);
+it('marks only things that exist, for the book’s roles', () => {
+  for (const role of Object.values<any>(words.ROLES)) {
+    for (const race of role.race) expect(rules.RACES[race]).toBeTruthy();
+    for (const attr of role.attr) expect(rules.ATTR).toContain(attr);
+    for (const skill of role.skill) expect(skills).toContain(skill);
+    for (const school of role.school) expect(rules.SCHOOLS).toContain(school);
   }
+});
+
+it('speaks about the NPC, not to them', () => {
+  const { RACEWORDS, ATTRWORDS, SCHOOLWORDS, SKILLWORDS, QUALWORDS, LIFEWORDS, SLOTWORDS, MAGICSLOT, SLOTEG } = words;
+  const texts = JSON.stringify([RACEWORDS, ATTRWORDS, SCHOOLWORDS, SKILLWORDS, QUALWORDS, LIFEWORDS, SLOTWORDS, MAGICSLOT, SLOTEG]);
+  // "You choose" is the GM. "Your character" and "your GM" could only be a player.
+  expect(texts.match(/.{0,40}\b(your (character|GM|race|own magic|skills?|attributes?)|yourself)\b.{0,40}/i)?.[0]).toBeUndefined();
 });
 
 describe('the spell and gear lists', () => {
@@ -67,9 +74,12 @@ describe('the spell and gear lists', () => {
   });
 
   it('explains every choice on Slots', () => {
-    const { SLOTWORDS } = load('words.js', 'SLOTWORDS');
-    for (const k of ['magic', 'attr', 'skill', 'res']) for (const n of [1, 2, 3, 4, 5]) expect(SLOTWORDS[k][3][n].every(Boolean), k + n).toBe(true);
-    for (const n of [1, 2, 3, 4, 5]) expect(SLOTWORDS.magic[3][n][0]).toBe(R.MAGIC[n]);
+    const { SLOTWORDS, MAGICSLOT, SLOTEG } = load('words.js', 'SLOTWORDS, MAGICSLOT, SLOTEG');
+    for (const row of Object.values<any>(SLOTWORDS)) expect(row.every(Boolean), row[0]).toBe(true);
+    for (const n of [1, 2, 3, 4, 5]) {
+      expect(MAGICSLOT[n], `magic ${n}`).toBeTruthy();
+      for (const k of ['attr', 'skill', 'res']) expect(SLOTEG[k][n], k + n).toBeTruthy();
+    }
   });
 
   it('has a price and an explanation for everything that can be bought', () => {

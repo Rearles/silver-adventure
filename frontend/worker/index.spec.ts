@@ -184,7 +184,10 @@ describe('the site API', () => {
       expect((await call(`/api/npcs/${id}`, gm, 'PUT', { name: `NPC ${id}` })).status).toBe(200);
     }
     await call('/api/npcs/b', gm, 'DELETE');
-    expect((await call('/api/npcs', gm)).body).toEqual({ npcs: { a: { name: 'NPC a' }, c: { name: 'NPC c' } } });
+    expect((await call('/api/npcs', gm)).body).toEqual({
+      npcs: { a: { name: 'NPC a' }, c: { name: 'NPC c' } },
+      deleted: [{ id: 'b', name: 'NPC b' }],
+    });
     expect((await call('/api/npcs/a', gm)).body).toEqual({ npc: { name: 'NPC a' } });
     expect((await call('/api/npcs/b', gm)).status).toBe(404);
     expect((await call('/api/npcs/a%2Fb', gm, 'PUT', {})).status).toBe(400);
@@ -195,13 +198,78 @@ describe('the site API', () => {
       ['/api/npcs', 'GET'],
       ['/api/npcs/a', 'GET'],
       ['/api/npcs/a', 'PUT'],
+      ['/api/npcs/a', 'PATCH'],
       ['/api/npcs/a', 'DELETE'],
+      ['/api/npcs/b/restore', 'POST'],
+      ['/api/npcs/a/tree', 'POST'],
+      ['/api/npc-pdfs/a', 'PUT'],
+      ['/api/npc-pdfs/a', 'DELETE'],
+      ['/api/npc-tracker', 'GET'],
+      ['/api/npc-tracker', 'PUT'],
     ]) {
-      const body = method === 'PUT' ? {} : undefined;
+      const body = /^P/.test(method) ? {} : undefined;
       expect((await call(path, ann, method, body)).status).toBe(404);
       expect((await call(path, '', method, body)).status).toBe(401);
     }
     expect((await call('/api/npcs/a', gm)).body).toEqual({ npc: { name: 'NPC a' } });
+  });
+
+  it('brings a deleted NPC back, and keeps the ratings beside the numbers', async () => {
+    const npc = async () => (await call('/api/npcs/a', gm)).body.npc;
+    await call('/api/npcs/a', gm, 'PUT', { name: 'NPC a', race: 'Orc' });
+    await call('/api/npcs/a', gm, 'PATCH', { track: { rank: 'Leader', concept: 'x' }, done: 5 });
+    await call('/api/npcs/a', gm, 'PATCH', { track: { concept: 'y' } });
+    await call('/api/npcs/a', gm, 'PATCH', { build: { name: 'NPC a2', track: { rank: 'nobody' } } });
+    const now = { name: 'NPC a2', track: { rank: 'Leader', concept: 'y' }, done: 5 };
+    expect(await npc()).toEqual(now);
+    // A page from before the tracker saves the numbers alone.
+    await call('/api/npcs/a', gm, 'PUT', { name: 'NPC a2' });
+    expect(await npc()).toEqual(now);
+    expect((await call('/api/npcs/zz', gm, 'PATCH', { done: 1 })).status).toBe(404);
+    await call('/api/npcs/a', gm, 'DELETE');
+    expect((await call('/api/npcs/a/restore', gm, 'POST')).status).toBe(200);
+    expect(await npc()).toEqual(now);
+    expect((await call('/api/npcs', gm)).body.deleted).toEqual([]);
+  });
+
+  it('puts a finished NPC on the family tree, hidden from every player', async () => {
+    await call('/api/world/world/nations', gm, 'POST', { nations: [{ name: 'N', houses: ['A'] }] });
+    await call('/api/npcs/a', gm, 'PUT', { name: 'Newcomer', house: 'A', secret: 'NPC-SECRET' });
+    const placed = (await call('/api/npcs/a/tree', gm, 'POST', {})).body;
+    expect(placed).toMatchObject({ state: 'made', house: 'A', visibility: 'hidden' });
+    const people = async (token: string) => (await call('/api/world/world', token)).body.people as { id: string; name: string }[];
+    expect((await people(gm)).find(({ id }) => id === placed.id)).toMatchObject({
+      name: 'Newcomer', nation: 'N', visibility: 'hidden', gmNotes: { secrets: 'NPC-SECRET' },
+    });
+    expect((await people(gm)).slice(0, 2)).toEqual([person, hidden]);
+    const ann = await call('/api/world/world', await signIn('Ann', 'ann-password'));
+    expect(ann.text).not.toMatch(/Newcomer|NPC-SECRET/);
+    expect((await call('/api/npcs/a/tree', gm, 'POST', {})).body.state).toBe('same');
+    expect(await people(gm)).toHaveLength(3);
+  });
+
+  it('keeps the NPCs’ PDF sheets for the GM alone', async () => {
+    const put = (body: string) =>
+      worker.fetch(new Request('https://site.test/api/npc-pdfs/a', { method: 'PUT', headers: { Authorization: `Bearer ${gm}` }, body }), site.env);
+    expect((await put('hello')).status).toBe(400);
+    expect((await put('%PDF-1.4 SHEET')).status).toBe(200);
+    const open = async (token: string) => {
+      const { status, headers } = await worker.fetch(new Request('https://site.test/npc-creator/pdfs/a/x.pdf', { headers: { Cookie: `gm-pages=${token}` } }), site.env);
+      return [status, headers.get('Content-Type')];
+    };
+    expect(await open(gm)).toEqual([200, 'application/pdf']);
+    expect((await open((await signIn('Ann', 'ann-password')) as string))[0]).toBe(404);
+  });
+
+  it('rates NPCs for the players until the GM names the characters', async () => {
+    expect((await call('/api/npc-tracker', gm)).body.people.map(({ name }: { name: string }) => name)).toEqual(['Ann', 'Bob']);
+    const people = [{ id: 'ann', name: 'Test hero' }];
+    await call('/api/npc-tracker', gm, 'PUT', { people, words: { ally: 'Friend' } });
+    expect((await call('/api/npc-tracker', gm)).body).toMatchObject({
+      // Bob joined the players' list, so he is offered too.
+      people: [...people, { id: 'bob', name: 'Bob' }],
+      words: { ally: 'Friend' },
+    });
   });
 
   it('announces a save without its content', () => {

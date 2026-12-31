@@ -40,11 +40,17 @@ npm run build          # production build
 - **+ Person** can be filled in from a PDF made by the NPC creator, and **Import** takes
   such a PDF too. The new person starts hidden, and the stats and notes go into the GM notes,
   which are never sent to players. The PDF is read in the browser and isn't uploaded.
-- The **NPC Creator** (`frontend/public/npc-creator/`, plain scripts) builds NPCs by the game's
-  rules, saves them as fillable PDFs and sends them to a family tree. Only the GM can open its
-  address, and the NPCs are never sent to anyone else. Its
-  rules are numbers and short notes with page references, not the rulebook's text. The GM can
-  choose their own rulebook PDF there; it is kept in that browser only (`book.js`).
+- The **NPC Creator** (`frontend/public/npc-creator/`, plain scripts) builds NPCs by the game's rules on the
+  Character Creator's pages: it loads that creator's `creator.css`, `basics.js`, `tell.js`, `reminders.js`, `pdf.js`
+  and `choose.js`, and has its own words, terms and parts. It never blocks a choice that breaks a rule. It only says so.
+  Only the GM can open its address, and the NPCs are never sent to anyone else. Its rules are numbers and short notes
+  with page references, not the rulebook's text. The GM can choose their own rulebook PDF there; it is kept in that
+  browser only (`book.js`).
+- The **NPC Tracker** (`tracker.js`) is the NPC Creator's first page: every NPC with their ratings for each player
+  character and for the group, house, villain rank, notes and PDF sheet. An NPC needs no numbers to be in it.
+  Finishing an NPC who has a house puts them on its family tree, hidden from players (`worker/npc-tree.ts`).
+  Later changes follow only where the GM hasn't typed something else on the tree, and never where a player can already see it.
+  Deleted NPCs can be brought back for 30 days. Everything is stored under `_private/`.
 - The **Character Creator** (`frontend/public/character-creator/`, plain scripts) takes a player through
   the rulebook's nine steps. The GM opens it for each player under **Settings**, writes the premise that
   players read first, sees every character while it is being made, and approves it (`gm/`, sent only to

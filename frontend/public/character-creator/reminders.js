@@ -45,7 +45,7 @@ function closePanel(back = true) { if (!panel) return; const {el, from} = panel;
 function fillPanel(k) {
   const x = byName(k), {el, trail} = panel, mine = b && w && FORYOU[x[0]]?.(b, w); el.dataset.t = k;
   const part = x[3] && PARTS.some(p => p[0] === x[3]) ? x[3] : '';
-  el.innerHTML = `<div class="lead"><h3 tabindex="-1">${esc(x[0])}</h3><span class="ends">${trail.length ? `<button type="button" data-termback>Back to ${esc(trail.at(-1))}</button>` : ''}<button type="button" data-termclose aria-label="Close the reminder">Close</button></span></div><p>${esc(x[2])}</p>${EXAMPLES[x[0]] ? `<p><b class="nt">For example.</b> ${esc(EXAMPLES[x[0]])}</p>` : ''}${mine ? `<p><b class="nt">For you:</b> ${esc(mine)}</p>` : ''}<p class="soft">${part ? `Explained under ${nameOf(part)}. ` : x[3] ? 'Explained under How checks work. ' : ''}${pg(x[4])}</p>`;
+  el.innerHTML = `<div class="lead"><h3 tabindex="-1">${esc(x[0])}</h3><span class="ends">${trail.length ? `<button type="button" data-termback>Back to ${esc(trail.at(-1))}</button>` : ''}<button type="button" data-termclose aria-label="Close the reminder">Close</button></span></div><p>${esc(x[2])}</p>${EXAMPLES[x[0]] ? `<p><b class="nt">For example.</b> ${esc(EXAMPLES[x[0]])}</p>` : ''}${mine ? `<p><b class="nt">${document.documentElement.dataset.mine || 'For you:'}</b> ${esc(mine)}</p>` : ''}<p class="soft">${part ? `Explained under ${nameOf(part)}. ` : x[3] ? 'Explained under How checks work. ' : ''}${pg(x[4])}</p>`;
   markTerms(el, k);
 }
 function openPanel(t, quiet) {

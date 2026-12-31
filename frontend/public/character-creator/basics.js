@@ -10,7 +10,7 @@ const an = n => (/^[AEIOU]/i.test(n) ? 'an ' : 'a ') + n;
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const spelled = n => NUMBERS[n] || String(n);
 const tenthsOf = n => n ? `${spelled(n)} tenth${n > 1 ? 's' : ''}` : 'none';
-const pg = p => `<span class="pg">Rulebook p. ${esc(p)}</span>`;
+let pg = p => `<span class="pg">Rulebook p. ${esc(p)}</span>`;
 const lbl = t => `<b>${t}</b>`;
 const prof = n => PROFICIENCY.filter(x => x[0] <= n).at(-1)[1];
 const at = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);

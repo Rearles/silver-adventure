@@ -627,7 +627,7 @@ describe('App', () => {
     const fixture = await createApp();
     const root = fixture.nativeElement as HTMLElement;
     const links = [...root.querySelectorAll('a')].map((a) => a.textContent?.trim());
-    expect(links).toEqual(expect.arrayContaining(['Premise', 'Character Creator, 2 waiting', 'NPC Creator']));
+    expect(links).toEqual(expect.arrayContaining(['Premise', 'Character Creator, 2 waiting', 'NPC Creator and Tracker']));
     [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('+ Person'))?.click();
     await settle(fixture);
     const pick = root.querySelector<HTMLSelectElement>('#pf-character')!;
