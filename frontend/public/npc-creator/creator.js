@@ -193,7 +193,7 @@ const newId = () => crypto.randomUUID();
 async function add(d, where, quiet) {
   const id = newId(), x = {...d, saved: Date.now()}, r = await store.call('npcs/' + id, 'PUT', x);
   if (!r.ok) { if (!quiet) toast(r.status ? r.error || 'That did not work. Sign in again, then try once more.' : OFFLINE); return ''; }
-  cast.set(id, x); if (where) goto(where.replace('*', id)); return id;
+  cast.set(id, x); if (where) goto(where.replaceAll('*', id)); return id;
 }
 /* The Build Points begin shared out evenly, so that nothing is over budget before the GM has chosen anything. */
 const even = bp => Object.fromEntries(['attr', 'skill', 'race', 'magic', 'res'].map((k, i) => [k, Math.min(5, Math.floor(bp / 5) + (i < bp % 5 ? 1 : 0))]));
